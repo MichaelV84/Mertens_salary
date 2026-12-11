@@ -310,6 +310,7 @@ select {
 
 /* ---------- month navigation ---------- */
 .month-nav {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -317,20 +318,65 @@ select {
 }
 
 .month-nav-title {
-  position: relative;
   flex: 1;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: none;
+  color: var(--text);
   font-size: 1.4rem;
   font-weight: 800;
-  cursor: pointer;
 }
 
-/* The native month picker covers the title, invisible, so a tap opens it. */
-.month-nav-title input {
+.month-nav-title:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.month-picker {
   position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  margin: 0 auto;
+  max-width: 340px;
+  z-index: 10;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.month-picker-year {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.15rem;
+}
+
+.month-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.month-picker-grid button {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.month-picker-grid button:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.month-picker-grid button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 /* ---------- month summary ---------- */
