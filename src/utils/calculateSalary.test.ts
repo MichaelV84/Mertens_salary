@@ -33,41 +33,41 @@ describe("calculateSalary", () => {
       { baseRate: 60 },
     );
 
-    expect(result.breakdown.some((item) => item.rate === 90)).toBe(true);
-    expect(result.total).toBe(786);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([60, 72, 87, 102]);
+    expect(result.total).toBe(822);
   });
 
-  it("does not add overtime during shabbat", () => {
+  it("stacks overtime on top of the shabbat supplement", () => {
     const result = calculateSalary(
       new Date("2026-01-16T16:30:00"),
       new Date("2026-01-17T23:30:00"),
       { baseRate: 60 },
     );
 
-    expect(result.breakdown.every((item) => item.rate === 90)).toBe(true);
-    expect(result.total).toBe(2790);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([90, 105, 120]);
+    expect(result.total).toBe(3480);
   });
 
-  it("supports shifts crossing midnight", () => {
+  it("treats a shift crossing midnight as a 7-hour night shift", () => {
     const result = calculateSalary(
       new Date("2026-01-12T22:00:00"),
       new Date("2026-01-13T06:00:00"),
       { baseRate: 60 },
     );
 
-    expect(result.breakdown).toHaveLength(2);
-    expect(result.total).toBe(612);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([72, 78, 93]);
+    expect(result.total).toBe(627);
   });
 
-  it("does not add overtime during a manual full holiday", () => {
+  it("stacks overtime on top of a manual full holiday", () => {
     const result = calculateSalary(
       new Date("2026-01-14T08:00:00"),
       new Date("2026-01-14T20:00:00"),
       { baseRate: 60, manualHolidays: [{ date: "2026-01-14", type: "full" }] },
     );
 
-    expect(result.breakdown.every((item) => item.rate === 90)).toBe(true);
-    expect(result.total).toBe(1080);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([90, 105, 120]);
+    expect(result.total).toBe(1140);
   });
 
   it("treats manual holiday eve like Friday evening and keeps regular hours before 16:00", () => {
@@ -88,8 +88,8 @@ describe("calculateSalary", () => {
       { baseRate: 60, manualHolidays: [{ date: "2026-01-14", type: "eve" }] },
     );
 
-    expect(result.breakdown.every((item) => item.rate === 90)).toBe(true);
-    expect(result.total).toBe(1080);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([90, 105, 120]);
+    expect(result.total).toBe(1140);
   });
 
   it("treats manual full holiday like Saturday through the next morning", () => {
@@ -99,8 +99,8 @@ describe("calculateSalary", () => {
       { baseRate: 60, manualHolidays: [{ date: "2026-01-15", type: "full" }] },
     );
 
-    expect(result.breakdown.map((item) => item.rate)).toEqual([90, 60]);
-    expect(result.total).toBe(795);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([90, 105, 75]);
+    expect(result.total).toBe(825);
   });
 
   it("treats yom kippur eve like Friday timing but pays 200% after 16:00", () => {
@@ -121,8 +121,8 @@ describe("calculateSalary", () => {
       { baseRate: 60, manualHolidays: [{ date: "2026-01-14", type: "yom_kippur_eve" }] },
     );
 
-    expect(result.breakdown.every((item) => item.rate === 120)).toBe(true);
-    expect(result.total).toBe(1440);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([120, 135, 150]);
+    expect(result.total).toBe(1500);
   });
 
   it("treats yom kippur full like Saturday timing through the next morning at 200%", () => {
@@ -132,8 +132,8 @@ describe("calculateSalary", () => {
       { baseRate: 60, manualHolidays: [{ date: "2026-01-15", type: "yom_kippur_full" }] },
     );
 
-    expect(result.breakdown.map((item) => item.rate)).toEqual([120, 60]);
-    expect(result.total).toBe(1050);
+    expect(result.breakdown.map((item) => item.rate)).toEqual([120, 135, 75]);
+    expect(result.total).toBe(1080);
   });
 
   it("does not continue overtime from a previous separate shift", () => {
@@ -148,7 +148,7 @@ describe("calculateSalary", () => {
       { baseRate: 60 },
     );
 
-    expect(nightShift.total).toBe(612);
+    expect(nightShift.total).toBe(627);
     expect(nextShift.breakdown.every((item) => item.rate < 90)).toBe(true);
   });
 
@@ -174,11 +174,11 @@ describe("calculateSalary", () => {
       { baseRate: 60, elapsedHoursOffset: 11 },
     );
 
-    expect(firstShift.breakdown.some((item) => item.rate === 75)).toBe(true);
-    expect(secondShift.breakdown.every((item) => item.rate === 90)).toBe(true);
+    expect(firstShift.breakdown.some((item) => item.rate === 87)).toBe(true);
+    expect(secondShift.breakdown.every((item) => item.rate === 102)).toBe(true);
   });
 
-  it("uses the higher bonus instead of stacking night rate with first overtime", () => {
+  it("stacks night supplement on top of first overtime", () => {
     const result = calculateSalary(
       new Date("2026-01-13T00:00:00"),
       new Date("2026-01-13T01:00:00"),
@@ -186,10 +186,10 @@ describe("calculateSalary", () => {
     );
 
     expect(result.breakdown).toHaveLength(1);
-    expect(result.breakdown[0].rate).toBe(78);
+    expect(result.breakdown[0].rate).toBe(93);
   });
 
-  it("shows only the applied overtime label when overtime is higher than evening bonus", () => {
+  it("labels both overtime and evening supplement", () => {
     const result = calculateSalary(
       new Date("2026-01-12T18:00:00"),
       new Date("2026-01-12T19:00:00"),
@@ -197,9 +197,31 @@ describe("calculateSalary", () => {
     );
 
     expect(result.breakdown).toHaveLength(1);
-    expect(result.breakdown[0].rate).toBe(75);
+    expect(result.breakdown[0].rate).toBe(87);
     expect(result.breakdown[0].type).toContain("125%");
-    expect(result.breakdown[0].type).not.toContain("120%");
+    expect(result.breakdown[0].type).toContain("+20%");
+  });
+
+  it("pays the night supplement for morning hours before 07:30", () => {
+    const result = calculateSalary(
+      new Date("2026-01-12T06:30:00"),
+      new Date("2026-01-12T15:30:00"),
+      { baseRate: 60 },
+    );
+
+    expect(result.breakdown.map((item) => item.rate)).toEqual([78, 60]);
+    expect(result.total).toBe(558);
+  });
+
+  it("matches a real night shift (21:00-07:00)", () => {
+    const result = calculateSalary(
+      combineDateAndTime("2030-01-06", "21:00"),
+      combineDateAndTime("2030-01-06", "07:00"),
+      { baseRate: 60 },
+    );
+
+    expect(result.breakdown.map((item) => item.rate)).toEqual([72, 78, 93, 108]);
+    expect(result.total).toBeCloseTo(805.4, 1);
   });
 
   it("pays vacation day as flat base hours", () => {

@@ -4,7 +4,8 @@ import { getEffectiveHolidayType } from "./holidays";
 
 const DEFAULT_BASE_RATE = 60;
 const REGULAR_HOURS_LIMIT = 9;
-const SECOND_OVERTIME_LIMIT = 11;
+const NIGHT_SHIFT_HOURS_LIMIT = 7;
+const FIRST_OVERTIME_HOURS = 2;
 
 function addMinutes(date: Date, minutes: number) {
   return new Date(date.getTime() + minutes * 60000);
@@ -25,14 +26,14 @@ function formatDateForLookup(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function nextBoundary(date: Date, shiftStart: Date, elapsedHoursOffset: number) {
+function nextBoundary(date: Date, shiftStart: Date, elapsedHoursOffset: number, regularHoursLimit: number) {
   const dayStart = startOfDay(date);
   const boundaries = [
     new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), 7, 30),
     new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), 16, 0),
     addDays(dayStart, 1),
-    addMinutes(shiftStart, (REGULAR_HOURS_LIMIT - elapsedHoursOffset) * 60),
-    addMinutes(shiftStart, (SECOND_OVERTIME_LIMIT - elapsedHoursOffset) * 60),
+    addMinutes(shiftStart, (regularHoursLimit - elapsedHoursOffset) * 60),
+    addMinutes(shiftStart, (regularHoursLimit + FIRST_OVERTIME_HOURS - elapsedHoursOffset) * 60),
   ].sort((left, right) => left.getTime() - right.getTime());
 
   for (const boundary of boundaries) {
@@ -123,61 +124,60 @@ function getManualHolidayCategory(date: Date, manualHolidays: ManualHoliday[]) {
   return null;
 }
 
-function getBaseLabelAndMultiplier(date: Date, manualHolidays: ManualHoliday[], treatAsHoliday: boolean) {
+function getSupplement(date: Date, manualHolidays: ManualHoliday[], treatAsHoliday: boolean) {
   if (treatAsHoliday) {
-    return { label: "חג 150%", multiplier: 1.5, category: "holiday_150" as const };
+    return { label: "חג +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
   if (isManualHolidayWindow(date, manualHolidays)) {
     if (getManualHolidayCategory(date, manualHolidays) === "holiday_200") {
-      return { label: "יום כיפור 200%", multiplier: 2, category: "holiday_200" as const };
+      return { label: "יום כיפור +100%", supplement: 1, category: "holiday_200" as const };
     }
 
-    return { label: "חג 150%", multiplier: 1.5, category: "holiday_150" as const };
+    return { label: "חג +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
   if (isWeekendWindow(date)) {
-    return { label: "שבת 150%", multiplier: 1.5, category: "holiday_150" as const };
+    return { label: "שבת +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
   const minutes = date.getHours() * 60 + date.getMinutes();
   if (minutes >= 7 * 60 + 30 && minutes < 16 * 60) {
-    return { label: "רגיל 100%", multiplier: 1, category: "regular" as const };
+    return { label: "", supplement: 0, category: "regular" as const };
   }
 
   if (minutes >= 16 * 60) {
-    return { label: "ערב 120%", multiplier: 1.2, category: "evening" as const };
+    return { label: "ערב +20%", supplement: 0.2, category: "evening" as const };
   }
 
-  return { label: "לילה 130%", multiplier: 1.3, category: "night" as const };
+  return { label: "לילה +30%", supplement: 0.3, category: "night" as const };
 }
 
-function getOvertimeMultiplier(elapsedHours: number) {
-  if (elapsedHours >= SECOND_OVERTIME_LIMIT) {
+function getOvertimeMultiplier(elapsedHours: number, regularHoursLimit: number) {
+  if (elapsedHours >= regularHoursLimit + FIRST_OVERTIME_HOURS) {
     return 1.5;
   }
 
-  if (elapsedHours >= REGULAR_HOURS_LIMIT) {
+  if (elapsedHours >= regularHoursLimit) {
     return 1.25;
   }
 
   return 1;
 }
 
-function getAppliedLabel(baseLabel: string, baseMultiplier: number, overtimeMultiplier: number) {
-  if (overtimeMultiplier <= 1 || baseMultiplier >= overtimeMultiplier) {
-    return baseLabel;
+// Night shift = at least 2 hours between 22:00 and 06:00; its regular day is 7 hours.
+function isNightShift(start: Date, end: Date) {
+  let nightMinutes = 0;
+
+  for (let day = addDays(startOfDay(start), -1); day < end; day = addDays(day, 1)) {
+    const windowStart = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 22, 0);
+    const windowEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1, 6, 0);
+    const overlapStart = windowStart > start ? windowStart : start;
+    const overlapEnd = windowEnd < end ? windowEnd : end;
+    nightMinutes += Math.max(0, minutesBetween(overlapStart, overlapEnd));
   }
 
-  if (overtimeMultiplier === 1.5) {
-    return "שעות נוספות 150%";
-  }
-
-  if (overtimeMultiplier === 1.25) {
-    return "שעות נוספות 125%";
-  }
-
-  return baseLabel;
+  return nightMinutes >= 120;
 }
 
 function getOvertimeCategory(multiplier: number): "none" | "125" | "150" {
@@ -267,19 +267,21 @@ export function calculateSalary(
   }
 
   const breakdown: SalaryBreakdownItem[] = [];
+  const regularHoursLimit = isNightShift(start, adjustedEnd) ? NIGHT_SHIFT_HOURS_LIMIT : REGULAR_HOURS_LIMIT;
   let cursor = new Date(start);
 
   while (cursor < adjustedEnd) {
-    const boundary = nextBoundary(cursor, start, elapsedHoursOffset);
+    const boundary = nextBoundary(cursor, start, elapsedHoursOffset, regularHoursLimit);
     const segmentEnd = boundary < adjustedEnd ? boundary : adjustedEnd;
     const elapsedHours = elapsedHoursOffset + minutesBetween(start, cursor) / 60;
     const durationHours = minutesBetween(cursor, segmentEnd) / 60;
-    const { label, multiplier: baseMultiplier, category: baseCategory } = getBaseLabelAndMultiplier(cursor, manualHolidays, treatAsHoliday);
-    const overtimeMultiplier = getOvertimeMultiplier(elapsedHours);
-    const appliedMultiplier = Math.max(baseMultiplier, overtimeMultiplier);
-    const rate = baseRate * appliedMultiplier;
+    const { label: supplementLabel, supplement, category: baseCategory } = getSupplement(cursor, manualHolidays, treatAsHoliday);
+    const overtimeMultiplier = getOvertimeMultiplier(elapsedHours, regularHoursLimit);
+    // Supplements are paid on top of the hour rate, overtime included (as on the payslip).
+    const rate = baseRate * (overtimeMultiplier + supplement);
     const amount = rate * durationHours;
-    const type = getAppliedLabel(label, baseMultiplier, overtimeMultiplier);
+    const hourLabel = overtimeMultiplier > 1 ? `שעות נוספות ${overtimeMultiplier * 100}%` : "רגיל 100%";
+    const type = supplementLabel ? `${hourLabel} ${supplementLabel}` : hourLabel;
     const overtimeCategory = getOvertimeCategory(overtimeMultiplier);
 
     pushBreakdown(breakdown, {

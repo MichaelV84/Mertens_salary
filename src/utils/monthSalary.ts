@@ -1,0 +1,83 @@
+import type { ManualHoliday, SalaryBreakdownItem, SalaryCalculationResult, ShiftRecord } from "../types";
+import { calculateSalary } from "./calculateSalary";
+import { combineDateAndTime, formatDate } from "./date";
+
+export interface ShiftSalaryRow {
+  shift: ShiftRecord;
+  salary: SalaryCalculationResult;
+}
+
+export function getMonthRange(date: Date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), 1);
+  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  return {
+    start: formatDate(start),
+    end: formatDate(end),
+  };
+}
+
+// Includes the last day of the previous month: needed to know if a sick day continues a sick streak.
+export function getMonthContextRange(date: Date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), 1);
+  start.setDate(start.getDate() - 1);
+
+  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+
+  return {
+    start: formatDate(start),
+    end: formatDate(end),
+  };
+}
+
+function getPreviousDate(date: string) {
+  const previousDate = new Date(`${date}T00:00:00`);
+  previousDate.setDate(previousDate.getDate() - 1);
+  return formatDate(previousDate);
+}
+
+/** Salary of every shift of the month; `contextShifts` may include days outside the month. */
+export function calculateMonthShifts(
+  monthShifts: ShiftRecord[],
+  contextShifts: ShiftRecord[],
+  baseRate: number,
+  manualHolidays: ManualHoliday[],
+): ShiftSalaryRow[] {
+  const elapsedHoursByDate: Record<string, number> = {};
+  const sickDates = new Set(contextShifts.filter((shift) => shift.day_type === "sick").map((shift) => shift.shift_date));
+
+  return [...monthShifts]
+    .sort((left, right) => `${left.shift_date} ${left.start_time}`.localeCompare(`${right.shift_date} ${right.start_time}`))
+    .map((shift) => {
+      const elapsedHoursOffset = elapsedHoursByDate[shift.shift_date] ?? 0;
+      const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(shift.shift_date, shift.end_time), {
+        baseRate,
+        elapsedHoursOffset,
+        isPaidSickDay: shift.day_type === "sick" && sickDates.has(getPreviousDate(shift.shift_date)),
+        manualHolidays,
+        dayType: shift.day_type,
+      });
+
+      elapsedHoursByDate[shift.shift_date] = elapsedHoursOffset + salary.breakdown.reduce((sum, item) => sum + item.hours, 0);
+
+      return { shift, salary };
+    });
+}
+
+export type RateLineKey = "base" | "ot125" | "ot150" | "evening" | "night" | "holiday150" | "holiday200";
+
+// Same lines as the Mertens payslip: hours at 100/125/150% plus supplement hours paid on top.
+export const RATE_LINES: { key: RateLineKey; label: string; multiplier: number; matches: (item: SalaryBreakdownItem) => boolean }[] = [
+  { key: "base", label: "100%", multiplier: 1, matches: (item) => item.rate > 0 && (item.overtime_category ?? "none") === "none" },
+  { key: "ot125", label: "125%", multiplier: 1.25, matches: (item) => item.overtime_category === "125" },
+  { key: "ot150", label: "150%", multiplier: 1.5, matches: (item) => item.overtime_category === "150" },
+  { key: "evening", label: "+20%", multiplier: 0.2, matches: (item) => item.base_category === "evening" },
+  { key: "night", label: "+30%", multiplier: 0.3, matches: (item) => item.base_category === "night" },
+  { key: "holiday150", label: "+50%", multiplier: 0.5, matches: (item) => item.base_category === "holiday_150" },
+  { key: "holiday200", label: "+100%", multiplier: 1, matches: (item) => item.base_category === "holiday_200" },
+];
+
+export function sumRateLineHours(items: SalaryBreakdownItem[]) {
+  return Object.fromEntries(
+    RATE_LINES.map((line) => [line.key, items.filter(line.matches).reduce((sum, item) => sum + item.hours, 0)]),
+  ) as Record<RateLineKey, number>;
+}

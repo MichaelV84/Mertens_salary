@@ -258,6 +258,7 @@ export function MonthDayList({
     try {
       await onSubmit(form);
       updateForm(date, createDefaultShift(date));
+      setExpandedDate(null);
     } catch (submitError) {
       setErrors((current) => ({
         ...current,

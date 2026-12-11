@@ -42,7 +42,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { signIn, signUp, resetPassword, updatePassword, authFlow, clearAuthFlow } = useAuth();
   const [mode, setMode] = useState<LoginMode>("login");
-  const [email, setEmail] = useState("");
+  const [typedEmail, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -92,6 +92,9 @@ export function LoginPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // Password login does not clean the email on the server: a trailing space or an invisible RTL mark
+    // from the keyboard made it "Invalid login credentials" while password reset still worked.
+    const email = typedEmail.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").toLowerCase();
 
     if (mode === "forgot") {
       const result = await resetPassword(email);
@@ -138,9 +141,15 @@ export function LoginPage() {
         <div className="field">
           <label>{copy.email}</label>
           <input
-            value={email}
+            value={typedEmail}
             onChange={(event) => setEmail(event.target.value)}
             type="email"
+            name="email"
+            dir="ltr"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             placeholder="name@example.com"
           />
         </div>
@@ -153,6 +162,12 @@ export function LoginPage() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 type={showPassword ? "text" : "password"}
+                name="password"
+                dir="ltr"
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder={mode === "reset" ? copy.newPassword : copy.password}
               />
               <button

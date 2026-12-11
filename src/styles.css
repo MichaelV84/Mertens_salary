@@ -1244,3 +1244,59 @@ input[type="number"] {
     white-space: nowrap;
   }
 }
+
+.compare-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.upload-box {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px dashed #9fb3c2;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #dde6ec;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.compare-table input {
+  width: 90px;
+}
+
+.compare-table tfoot td {
+  font-weight: 700;
+}
+
+.compare-table .diff-bad td,
+.compare-table .cell-bad {
+  background: #fde8e8;
+  color: #9b1c1c;
+}
+
+.compare-table .diff-more td {
+  background: #e8f6ec;
+}

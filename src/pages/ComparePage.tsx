@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useState } from "react";
+import { MonthSelector } from "../components/MonthSelector";
+import { fetchHolidays, fetchPayReports, fetchSettings, fetchShifts, savePayReport } from "../services/api";
+import { useAuth } from "../services/auth-context";
+import { formatSupabaseError } from "../services/errors";
+import { extractPdfRows } from "../services/pdfText";
+import type { ManualHoliday, ShiftRecord } from "../types";
+import { formatDate } from "../utils/date";
+import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours, type RateLineKey } from "../utils/monthSalary";
+import {
+  parseMertensPayslip,
+  parseOfficeReport,
+  type MertensPayslip,
+  type OfficeReport,
+  type OfficeTotals,
+} from "../utils/parseReports";
+
+// Hours closer than this are treated as equal (reports round to 0.01 per line).
+const TOLERANCE = 0.05;
+
+const LINE_NAMES: Record<RateLineKey, string> = {
+  base: "שעות רגילות 100%",
+  ot125: "שעות נוספות 125%",
+  ot150: "שעות נוספות 150%",
+  evening: "תוספת ערב 20%",
+  night: "תוספת לילה 30%",
+  holiday150: "תוספת שבת/חג 50%",
+  holiday200: "תוספת חג 100%",
+};
+
+// Office report columns that match payslip lines.
+const OFFICE_LINE: Partial<Record<RateLineKey, keyof OfficeTotals>> = {
+  evening: "evening",
+  night: "night",
+  holiday150: "holiday",
+};
+
+const emptyOfficeTotals: OfficeTotals = { paid: 0, breakHours: 0, regular: 0, evening: 0, night: 0, holiday: 0 };
+
+function monthKey(date: Date) {
+  return formatDate(new Date(date.getFullYear(), date.getMonth(), 1));
+}
+
+function formatHours(value: number | undefined) {
+  return value === undefined ? "—" : value.toFixed(2);
+}
+
+function NumberInput({ value, onChange }: { value: number | undefined; onChange: (value: number) => void }) {
+  return (
+    <input
+      type="number"
+      step="0.01"
+      inputMode="decimal"
+      dir="ltr"
+      value={value ?? ""}
+      onChange={(event) => onChange(Number(event.target.value) || 0)}
+    />
+  );
+}
+
+export function ComparePage() {
+  const { user, loading } = useAuth();
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date());
+  const [shifts, setShifts] = useState<ShiftRecord[]>([]);
+  const [baseRate, setBaseRate] = useState(60);
+  const [manualHolidays, setManualHolidays] = useState<ManualHoliday[]>([]);
+  const [office, setOffice] = useState<OfficeReport | null>(null);
+  const [mertens, setMertens] = useState<MertensPayslip | null>(null);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user || loading) {
+      return;
+    }
+
+    let isActive = true;
+    const { start, end } = getMonthContextRange(selectedMonth);
+    setMessage("");
+
+    Promise.all([fetchShifts(user.id, start, end), fetchSettings(user.id), fetchHolidays(user.id), fetchPayReports(user.id, monthKey(selectedMonth))])
+      .then(([loadedShifts, settings, holidays, reports]) => {
+        if (!isActive) {
+          return;
+        }
+
+        setShifts(loadedShifts);
+        setBaseRate(settings.base_rate);
+        setManualHolidays(holidays.map((holiday) => ({ id: holiday.id, date: holiday.holiday_date, type: holiday.holiday_type ?? "full" })));
+        setOffice((reports.find((report) => report.source === "office")?.data as OfficeReport | undefined) ?? null);
+        setMertens((reports.find((report) => report.source === "mertens")?.data as MertensPayslip | undefined) ?? null);
+      })
+      .catch((error: unknown) => {
+        if (isActive) {
+          setMessage(formatSupabaseError(error, "לא ניתן לטעון את נתוני החודש"));
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [loading, selectedMonth, user]);
+
+  const { start: monthStart, end: monthEnd } = getMonthRange(selectedMonth);
+  const shiftRows = useMemo(
+    () =>
+      calculateMonthShifts(
+        shifts.filter((shift) => shift.shift_date >= monthStart && shift.shift_date <= monthEnd),
+        shifts,
+        baseRate,
+        manualHolidays,
+      ),
+    [baseRate, manualHolidays, monthEnd, monthStart, shifts],
+  );
+  const contractHours = sumRateLineHours(shiftRows.flatMap((row) => row.salary.breakdown));
+  const selectedMonthLabel = monthKey(selectedMonth).slice(0, 7);
+
+  async function handleUpload(file: File | undefined, source: "office" | "mertens") {
+    if (!file) {
+      return;
+    }
+
+    setMessage("");
+    try {
+      const rows = await extractPdfRows(file);
+      const parsed = source === "office" ? parseOfficeReport(rows) : parseMertensPayslip(rows);
+
+      if (!parsed) {
+        setMessage("לא הצלחנו לקרוא את הקובץ. אפשר להזין את המספרים ידנית למטה.");
+        if (source === "office" && !office) {
+          setOffice({ days: [], totals: emptyOfficeTotals });
+        }
+        if (source === "mertens" && !mertens) {
+          setMertens({ lines: {} });
+        }
+        return;
+      }
+
+      if (parsed.month && parsed.month !== selectedMonthLabel) {
+        setMessage(`שימו לב: הקובץ הוא של ${parsed.month}, והחודש שנבחר הוא ${selectedMonthLabel}. בדקו לפני שמירה.`);
+      }
+
+      if (source === "office") {
+        setOffice(parsed as OfficeReport);
+      } else {
+        setMertens(parsed as MertensPayslip);
+      }
+    } catch {
+      setMessage("לא הצלחנו לפתוח את הקובץ. אפשר להזין את המספרים ידנית למטה.");
+    }
+  }
+
+  async function handleSave() {
+    if (!user) {
+      return;
+    }
+
+    setSaving(true);
+    setMessage("");
+    try {
+      if (office) {
+        await savePayReport(user.id, monthKey(selectedMonth), "office", office);
+      }
+      if (mertens) {
+        await savePayReport(user.id, monthKey(selectedMonth), "mertens", mertens);
+      }
+      setMessage("נשמר");
+    } catch (error) {
+      setMessage(formatSupabaseError(error, "השמירה נכשלה"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function setMertensHours(key: RateLineKey, hours: number) {
+    setMertens((current) => {
+      const lines = { ...(current?.lines ?? {}) };
+      const line = lines[key];
+      lines[key] = { hours, rate: line?.rate ?? 0, amount: line?.amount ?? 0 };
+      return { ...(current ?? {}), lines };
+    });
+  }
+
+  function setOfficeTotal(key: keyof OfficeTotals, value: number) {
+    setOffice((current) => ({ days: current?.days ?? [], month: current?.month, totals: { ...(current?.totals ?? emptyOfficeTotals), [key]: value } }));
+  }
+
+  const lineRows = RATE_LINES.map((line) => {
+    const contract = contractHours[line.key];
+    const paid = mertens ? mertens.lines[line.key]?.hours ?? 0 : undefined;
+    const officeKey = OFFICE_LINE[line.key];
+    const officeHours = office && officeKey ? office.totals[officeKey] : undefined;
+    const missingHours = paid === undefined ? 0 : contract - paid;
+    return { line, contract, paid, officeHours, missingHours, missingAmount: missingHours * baseRate * line.multiplier };
+  });
+  const totalMissing = lineRows.reduce((sum, row) => sum + row.missingAmount, 0);
+
+  const dayRows = (office?.days ?? []).map((officeDay) => {
+    const date = `${selectedMonthLabel}-${String(officeDay.day).padStart(2, "0")}`;
+    const ownRows = shiftRows.filter((row) => row.shift.shift_date === date);
+    const own = sumRateLineHours(ownRows.flatMap((row) => row.salary.breakdown));
+    const ownTimes = ownRows.map((row) => `${row.shift.start_time.slice(0, 5)}–${row.shift.end_time.slice(0, 5)}`).join(", ");
+    const officeTimes = officeDay.ranges.map((range) => `${range.start}–${range.end}`).join(", ");
+    const checks = {
+      evening: own.evening - officeDay.evening,
+      night: own.night - officeDay.night,
+      holiday: own.holiday150 + own.holiday200 - officeDay.holiday,
+    };
+    const timesDiffer = ownTimes.replace(/\s/g, "") !== officeTimes.replace(/\s/g, "");
+    return { date, own, ownTimes, officeDay, officeTimes, checks, timesDiffer };
+  });
+
+  return (
+    <div className="stack">
+      <MonthSelector value={selectedMonth} onChange={setSelectedMonth} />
+
+      <div className="card stack">
+        <h2 className="compare-title">העלאת מסמכים</h2>
+        <div className="upload-grid">
+          <label className="upload-box">
+            <span>דו"ח פיצול (משרד)</span>
+            <input type="file" accept="application/pdf" onChange={(event) => void handleUpload(event.target.files?.[0], "office")} />
+            <span className="muted">{office ? `✓ ${office.days.length} ימים` : "לא הועלה"}</span>
+          </label>
+          <label className="upload-box">
+            <span>תלוש מרטנס</span>
+            <input type="file" accept="application/pdf" onChange={(event) => void handleUpload(event.target.files?.[0], "mertens")} />
+            <span className="muted">{mertens ? "✓ נטען" : "לא הועלה"}</span>
+          </label>
+        </div>
+        <div className="row wrap">
+          {!office ? (
+            <button type="button" className="ghost-button" onClick={() => setOffice({ days: [], totals: emptyOfficeTotals })}>
+              הזנה ידנית - משרד
+            </button>
+          ) : null}
+          {!mertens ? (
+            <button type="button" className="ghost-button" onClick={() => setMertens({ lines: {} })}>
+              הזנה ידנית - תלוש
+            </button>
+          ) : null}
+          {office || mertens ? (
+            <button type="button" onClick={() => void handleSave()} disabled={saving}>
+              {saving ? "שומר..." : "שמירה"}
+            </button>
+          ) : null}
+        </div>
+        {message ? <div className="status-banner">{message}</div> : null}
+      </div>
+
+      <div className="card stack">
+        <h2 className="compare-title">השוואה חודשית (שעות)</h2>
+        <div className="table-scroll">
+          <table className="compare-table">
+            <thead>
+              <tr>
+                <th>רכיב</th>
+                <th>לפי חוזה</th>
+                <th>משרד</th>
+                <th>תלוש מרטנס</th>
+                <th>חסר (שעות)</th>
+                <th>חסר (₪)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lineRows.map((row) => (
+                <tr key={row.line.key} className={row.missingHours > TOLERANCE ? "diff-bad" : row.missingHours < -TOLERANCE ? "diff-more" : ""}>
+                  <td>{LINE_NAMES[row.line.key]}</td>
+                  <td dir="ltr">{formatHours(row.contract)}</td>
+                  <td dir="ltr">
+                    {office && OFFICE_LINE[row.line.key] ? (
+                      <NumberInput value={row.officeHours} onChange={(value) => setOfficeTotal(OFFICE_LINE[row.line.key]!, value)} />
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td dir="ltr">{mertens ? <NumberInput value={row.paid} onChange={(value) => setMertensHours(row.line.key, value)} /> : "—"}</td>
+                  <td dir="ltr">{row.paid === undefined ? "—" : row.missingHours.toFixed(2)}</td>
+                  <td dir="ltr">{row.paid === undefined ? "—" : `₪${row.missingAmount.toFixed(2)}`}</td>
+                </tr>
+              ))}
+            </tbody>
+            {mertens ? (
+              <tfoot>
+                <tr>
+                  <td colSpan={5}>{totalMissing >= 0 ? "סה״כ חסר בתלוש" : "סה״כ שולם יותר מהחוזה"}</td>
+                  <td dir="ltr">₪{Math.abs(totalMissing).toFixed(2)}</td>
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
+        <p className="muted">
+          חיובי = שולם פחות מהחוזה. שעות רגילות בתלוש כוללות גם ימי חופשה ומחלה, לכן שם ייתכן הפרש.
+        </p>
+      </div>
+
+      {dayRows.length ? (
+        <div className="card stack">
+          <h2 className="compare-title">השוואה יומית מול דו"ח המשרד</h2>
+          <div className="table-scroll">
+            <table className="compare-table">
+              <thead>
+                <tr>
+                  <th>תאריך</th>
+                  <th>שעות אצלי</th>
+                  <th>שעות במשרד</th>
+                  <th>ערב 20% (חוזה / משרד)</th>
+                  <th>לילה 30% (חוזה / משרד)</th>
+                  <th>שבת/חג (חוזה / משרד)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dayRows.map((row) => (
+                  <tr key={row.date}>
+                    <td dir="ltr">{row.date.slice(8)}/{row.date.slice(5, 7)}</td>
+                    <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.ownTimes || "אין משמרת"}</td>
+                    <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.officeTimes}</td>
+                    <td dir="ltr" className={row.checks.evening > TOLERANCE ? "cell-bad" : ""}>
+                      {row.own.evening.toFixed(2)} / {row.officeDay.evening.toFixed(2)}
+                    </td>
+                    <td dir="ltr" className={row.checks.night > TOLERANCE ? "cell-bad" : ""}>
+                      {row.own.night.toFixed(2)} / {row.officeDay.night.toFixed(2)}
+                    </td>
+                    <td dir="ltr" className={row.checks.holiday > TOLERANCE ? "cell-bad" : ""}>
+                      {(row.own.holiday150 + row.own.holiday200).toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">אדום = במשרד רשום פחות ממה שמגיע לפי החוזה, או שהשעות שונות ממה שהזנתם.</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}

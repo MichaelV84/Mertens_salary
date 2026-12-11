@@ -7,41 +7,14 @@ import { formatSupabaseError, measureAsync } from "../services/errors";
 import { exportShiftsToExcel, exportShiftsToPdf } from "../services/export";
 import { useAuth } from "../services/auth-context";
 import type { HolidayType, ManualHoliday, ShiftInput, ShiftRecord, UserSettings } from "../types";
-import { calculateSalary } from "../utils/calculateSalary";
-import { combineDateAndTime, formatDate } from "../utils/date";
+import { formatDate } from "../utils/date";
+import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours } from "../utils/monthSalary";
 
 const selectedMonthStorageKey = "mertens-selected-month";
-
-function getMonthRange(date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-  return {
-    start: formatDate(start),
-    end: formatDate(end),
-  };
-}
-
-function getMonthContextRange(date: Date) {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  start.setDate(start.getDate() - 1);
-
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
-
-  return {
-    start: formatDate(start),
-    end: formatDate(end),
-  };
-}
 
 function getMonthDates(date: Date) {
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   return Array.from({ length: daysInMonth }, (_, index) => formatDate(new Date(date.getFullYear(), date.getMonth(), index + 1)));
-}
-
-function getPreviousDate(date: string) {
-  const previousDate = new Date(`${date}T00:00:00`);
-  previousDate.setDate(previousDate.getDate() - 1);
-  return formatDate(previousDate);
 }
 
 function getInitialSelectedMonth() {
@@ -141,28 +114,10 @@ export function DashboardPage() {
     );
   }, [selectedMonth]);
 
-  const shiftRows = useMemo(() => {
-    const elapsedHoursByDate: Record<string, number> = {};
-    const sickDates = new Set(shifts.filter((shift) => shift.day_type === "sick").map((shift) => shift.shift_date));
-
-    return [...visibleShifts]
-      .sort((left, right) => `${left.shift_date} ${left.start_time}`.localeCompare(`${right.shift_date} ${right.start_time}`))
-      .map((shift) => {
-        const elapsedHoursOffset = elapsedHoursByDate[shift.shift_date] ?? 0;
-        const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(shift.shift_date, shift.end_time), {
-          baseRate: settings.base_rate,
-          elapsedHoursOffset,
-          isPaidSickDay: shift.day_type === "sick" && sickDates.has(getPreviousDate(shift.shift_date)),
-          manualHolidays,
-          dayType: shift.day_type,
-        });
-
-        elapsedHoursByDate[shift.shift_date] =
-          elapsedHoursOffset + salary.breakdown.reduce((sum, item) => sum + item.hours, 0);
-
-        return { shift, salary };
-      });
-  }, [manualHolidays, settings.base_rate, shifts, visibleShifts]);
+  const shiftRows = useMemo(
+    () => calculateMonthShifts(visibleShifts, shifts, settings.base_rate, manualHolidays),
+    [manualHolidays, settings.base_rate, shifts, visibleShifts],
+  );
 
   const monthTotal = shiftRows.reduce((sum, item) => sum + item.salary.total, 0);
   const monthHours = shiftRows.reduce(
@@ -181,49 +136,8 @@ export function DashboardPage() {
   const monthLeaveHours = monthOffHours + monthSickHours;
   const monthWorkingDays = new Set(shiftRows.map((item) => item.shift.shift_date)).size;
 
-  const monthRateSummaryMap = shiftRows.reduce<Record<string, number>>((summary, item) => {
-    item.salary.breakdown.forEach((breakdownItem) => {
-      const isHoliday150 = breakdownItem.base_category === "holiday_150";
-      const isHoliday200 = breakdownItem.base_category === "holiday_200";
-      const isOvertime150 = breakdownItem.overtime_category === "150";
-      const appliedMultiplier = settings.base_rate > 0 ? Number((breakdownItem.rate / settings.base_rate).toFixed(2)) : 0;
-      const isActualOvertime125 = appliedMultiplier === 1.25;
-
-      if (!isActualOvertime125 && !isOvertime150 && !isHoliday150 && !isHoliday200 && breakdownItem.rate > 0) {
-        summary["100%"] = Number(((summary["100%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (appliedMultiplier === 1.2) {
-        summary["20%"] = Number(((summary["20%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (appliedMultiplier === 1.3) {
-        summary["30%"] = Number(((summary["30%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (isOvertime150) {
-        summary["150%"] = Number(((summary["150%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (isActualOvertime125) {
-        summary["125%"] = Number(((summary["125%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (isHoliday150 && !isOvertime150) {
-        summary["50%"] = Number(((summary["50%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-
-      if (isHoliday200 && !isOvertime150) {
-        summary["200%"] = Number(((summary["200%"] ?? 0) + breakdownItem.hours).toFixed(2));
-      }
-    });
-
-    return summary;
-  }, {});
-
-  const monthRateSummary = ["100%", "20%", "30%", "50%", "125%", "150%", "200%"]
-    .map((label) => ({ label, hours: monthRateSummaryMap[label] ?? 0 }))
-    .filter((item) => item.hours > 0);
+  const rateLineHours = sumRateLineHours(shiftRows.flatMap((item) => item.salary.breakdown));
+  const monthRateSummary = RATE_LINES.map((line) => ({ label: line.label, hours: rateLineHours[line.key] })).filter((item) => item.hours > 0);
 
   const monthDates = useMemo(() => getMonthDates(selectedMonth), [selectedMonth]);
 

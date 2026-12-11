@@ -192,3 +192,37 @@ export async function updateUserBlocked(id: string, blocked: boolean) {
     throw error;
   }
 }
+
+export type PayReportSource = "office" | "mertens";
+
+export async function fetchPayReports(userId: string, month: string) {
+  if (!supabase) {
+    return [] as { source: PayReportSource; data: unknown }[];
+  }
+
+  const { data, error } = await supabase
+    .from("pay_reports")
+    .select("source, data")
+    .eq("user_id", userId)
+    .eq("month", month);
+
+  if (error) {
+    throw error;
+  }
+
+  return (data ?? []) as { source: PayReportSource; data: unknown }[];
+}
+
+export async function savePayReport(userId: string, month: string, source: PayReportSource, data: unknown) {
+  if (!supabase) {
+    return;
+  }
+
+  const { error } = await supabase
+    .from("pay_reports")
+    .upsert({ user_id: userId, month, source, data, updated_at: new Date().toISOString() }, { onConflict: "user_id,month,source" });
+
+  if (error) {
+    throw error;
+  }
+}

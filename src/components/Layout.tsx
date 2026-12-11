@@ -12,7 +12,8 @@ export function Layout() {
         </Link>
       </header>
       <nav className="tabs">
-        <NavLink to="/">חודש</NavLink>
+        <NavLink to="/" end>חודש</NavLink>
+        <NavLink to="/compare">השוואה</NavLink>
         <NavLink to="/settings">הגדרות</NavLink>
         {isAdmin ? <NavLink to="/admin">ניהול</NavLink> : null}
       </nav>
