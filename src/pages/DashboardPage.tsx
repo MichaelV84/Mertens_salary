@@ -7,6 +7,7 @@ import { formatSupabaseError, measureAsync } from "../services/errors";
 import { exportShiftsToExcel, exportShiftsToPdf } from "../services/export";
 import { useAuth } from "../services/auth-context";
 import type { HolidayType, ManualHoliday, ShiftInput, ShiftRecord, UserSettings } from "../types";
+import { withAutoHolidays } from "../utils/autoHolidays";
 import { formatDate } from "../utils/date";
 import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours } from "../utils/monthSalary";
 
@@ -114,9 +115,10 @@ export function DashboardPage() {
     );
   }, [selectedMonth]);
 
+  const effectiveHolidays = useMemo(() => withAutoHolidays(manualHolidays, selectedMonth), [manualHolidays, selectedMonth]);
   const shiftRows = useMemo(
-    () => calculateMonthShifts(visibleShifts, shifts, settings.base_rate, manualHolidays),
-    [manualHolidays, settings.base_rate, shifts, visibleShifts],
+    () => calculateMonthShifts(visibleShifts, shifts, settings.base_rate, effectiveHolidays),
+    [effectiveHolidays, settings.base_rate, shifts, visibleShifts],
   );
 
   const monthTotal = shiftRows.reduce((sum, item) => sum + item.salary.total, 0);
@@ -216,18 +218,31 @@ export function DashboardPage() {
   return (
     <div className="stack">
       {loadError ? <div className="card warning-banner">{loadError}</div> : null}
+      <MonthSelector value={selectedMonth} onChange={setSelectedMonth} />
       <SummaryCards
         total={monthTotal}
         hours={monthHours}
-        workHours={monthWorkHours}
         leaveHours={monthLeaveHours}
         workingDays={monthWorkingDays}
         rateSummary={monthRateSummary}
       />
-      <div className="dashboard-toolbar">
-        <MonthSelector value={selectedMonth} onChange={setSelectedMonth} />
-        <div className="dashboard-exports">
+      <MonthDayList
+        dates={monthDates}
+        items={shiftRows}
+        settings={settings}
+        manualHolidays={effectiveHolidays}
+        editingShift={editingShift}
+        editingShiftId={editingShift?.id ?? null}
+        onCancelEdit={() => setEditingShift(null)}
+        onHolidayChange={handleHolidayChange}
+        onSubmit={handleSaveShift}
+        onEdit={setEditingShift}
+        onDelete={handleDeleteShift}
+      />
+      <div className="export-row">
         <button
+          type="button"
+          className="ghost-button small"
           onClick={() =>
             exportShiftsToExcel(shiftRows, selectedMonth, {
               total: monthTotal,
@@ -241,7 +256,8 @@ export function DashboardPage() {
           ייצוא לאקסל
         </button>
         <button
-          className="ghost-button"
+          type="button"
+          className="ghost-button small"
           onClick={() =>
             exportShiftsToPdf(shiftRows, selectedMonth, {
               total: monthTotal,
@@ -254,21 +270,7 @@ export function DashboardPage() {
         >
           ייצוא ל-PDF
         </button>
-        </div>
       </div>
-      <MonthDayList
-        dates={monthDates}
-        items={shiftRows}
-        settings={settings}
-        manualHolidays={manualHolidays}
-        editingShift={editingShift}
-        editingShiftId={editingShift?.id ?? null}
-        onCancelEdit={() => setEditingShift(null)}
-        onHolidayChange={handleHolidayChange}
-        onSubmit={handleSaveShift}
-        onEdit={setEditingShift}
-        onDelete={handleDeleteShift}
-      />
     </div>
   );
 }

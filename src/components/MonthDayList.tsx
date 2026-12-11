@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { DayType, HolidayType, ManualHoliday, SalaryCalculationResult, ShiftInput, ShiftRecord, UserSettings } from "../types";
+import { getAutoHoliday } from "../utils/autoHolidays";
 import { TimeInput } from "./TimeInput";
 
 interface MonthDayListProps {
@@ -36,6 +37,8 @@ const labels = {
   fullHoliday: "\u05d7\u05d2 \u05db\u05de\u05d5 \u05e9\u05d1\u05ea",
   yomKippurEve: "\u05d9\u05d5\u05dd \u05db\u05d9\u05e4\u05d5\u05e8 \u05d9\u05d5\u05dd \u05d0",
   yomKippurFull: "\u05d9\u05d5\u05dd \u05db\u05d9\u05e4\u05d5\u05e8 \u05d9\u05d5\u05dd \u05d1",
+  electionDay: "יום בחירות 200%",
+  automatic: "אוטומטי",
   fillTimes: "\u05de\u05dc\u05d0 \u05e9\u05e2\u05ea \u05d4\u05ea\u05d7\u05dc\u05d4 \u05d5\u05e9\u05e2\u05ea \u05e1\u05d9\u05d5\u05dd",
   invalidTime: "\u05d4\u05d6\u05df \u05e9\u05e2\u05d4 \u05d1\u05e4\u05d5\u05e8\u05de\u05d8 00:00 \u05e2\u05d3 23:59",
   saveError: "\u05d0\u05d9 \u05d0\u05e4\u05e9\u05e8 \u05dc\u05e9\u05de\u05d5\u05e8 \u05d0\u05ea \u05d4\u05de\u05e9\u05de\u05e8\u05ea",
@@ -73,27 +76,6 @@ function formatDayLabel(date: string) {
   });
 }
 
-function formatWeekday(date: string) {
-  return new Date(`${date}T00:00:00`).toLocaleDateString("he-IL", {
-    weekday: "long",
-  });
-}
-
-function getRowTimeRange(items: Array<{ shift: ShiftRecord; salary: SalaryCalculationResult }>) {
-  if (!items.length) {
-    return null;
-  }
-
-  const sortedItems = [...items].sort((left, right) =>
-    `${left.shift.start_time}-${left.shift.end_time}`.localeCompare(`${right.shift.start_time}-${right.shift.end_time}`),
-  );
-
-  return {
-    start: formatTime(sortedItems[0].shift.start_time),
-    end: formatTime(sortedItems[sortedItems.length - 1].shift.end_time),
-  };
-}
-
 function getHolidayLabel(holiday?: ManualHoliday) {
   if (!holiday) {
     return labels.regularDay;
@@ -111,6 +93,14 @@ function getHolidayLabel(holiday?: ManualHoliday) {
     return labels.yomKippurEve;
   }
 
+  if (holiday.type === "double") {
+    return labels.electionDay;
+  }
+
+  if (holiday.type === "none") {
+    return labels.regularDay;
+  }
+
   return labels.yomKippurFull;
 }
 
@@ -124,14 +114,6 @@ function getDayTypeLabel(dayType: DayType) {
   }
 
   return labels.work;
-}
-
-function getDayVisualType(dayItems: Array<{ shift: ShiftRecord; salary: SalaryCalculationResult }>, form: ShiftInput): DayType | "empty" {
-  if (dayItems.length) {
-    return dayItems[0].shift.day_type;
-  }
-
-  return form.day_type ?? "empty";
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -160,6 +142,29 @@ function getErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+const WEEKDAY_HEADERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
+
+function getTodayKey() {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+
+function getCellKind(dayItems: Array<{ shift: ShiftRecord; salary: SalaryCalculationResult }>) {
+  if (!dayItems.length) {
+    return "";
+  }
+
+  if (dayItems.some((item) => item.shift.day_type !== "work")) {
+    return "cal-cell-leave";
+  }
+
+  const nightHours = dayItems
+    .flatMap((item) => item.salary.breakdown)
+    .filter((item) => item.base_category === "night")
+    .reduce((sum, item) => sum + item.hours, 0);
+  return nightHours >= 2 ? "cal-cell-night" : "cal-cell-work";
+}
+
 export function MonthDayList({
   dates,
   items,
@@ -176,7 +181,18 @@ export function MonthDayList({
   const [forms, setForms] = useState<Record<string, ShiftInput>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [holidayErrors, setHolidayErrors] = useState<Record<string, string>>({});
-  const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const today = getTodayKey();
+    return dates.includes(today) ? today : dates[0];
+  });
+
+  // Keep the selection inside the visible month when the month changes.
+  useEffect(() => {
+    if (!dates.includes(selectedDate)) {
+      const today = getTodayKey();
+      setSelectedDate(dates.includes(today) ? today : dates[0]);
+    }
+  }, [dates, selectedDate]);
 
   const itemsByDate = useMemo(() => {
     return items.reduce<Record<string, Array<{ shift: ShiftRecord; salary: SalaryCalculationResult }>>>((groups, item) => {
@@ -190,7 +206,7 @@ export function MonthDayList({
       return;
     }
 
-    setExpandedDate(editingShift.shift_date);
+    setSelectedDate(editingShift.shift_date);
     setForms((current) => ({
       ...current,
       [editingShift.shift_date]: {
@@ -240,6 +256,7 @@ export function MonthDayList({
   async function handleSubmit(event: FormEvent, date: string) {
     event.preventDefault();
     const form = getForm(date);
+    const wasEditing = editingShift?.shift_date === date;
     setErrors((current) => ({ ...current, [date]: "" }));
 
     if (!form.start_time || !form.end_time) {
@@ -258,7 +275,11 @@ export function MonthDayList({
     try {
       await onSubmit(form);
       updateForm(date, createDefaultShift(date));
-      setExpandedDate(null);
+      // After adding a shift move on to the next day, ready for the next entry.
+      const nextDate = dates[dates.indexOf(date) + 1];
+      if (!wasEditing && nextDate) {
+        setSelectedDate(nextDate);
+      }
     } catch (submitError) {
       setErrors((current) => ({
         ...current,
@@ -271,7 +292,8 @@ export function MonthDayList({
     setHolidayErrors((current) => ({ ...current, [date]: "" }));
 
     try {
-      await onHolidayChange(date, holidayType);
+      // "Regular day" on an automatic holiday must be saved, or the calendar would mark it again.
+      await onHolidayChange(date, !holidayType && getAutoHoliday(date) ? "none" : holidayType);
     } catch (error) {
       setHolidayErrors((current) => ({
         ...current,
@@ -280,173 +302,168 @@ export function MonthDayList({
     }
   }
 
+  const leadingBlanks = dates.length ? new Date(`${dates[0]}T00:00:00`).getDay() : 0;
+  const todayKey = getTodayKey();
+  const date = selectedDate;
+  const dayItems = itemsByDate[date] ?? [];
+  const dayTotal = dayItems.reduce((sum, item) => sum + item.salary.total, 0);
+  const dayHours = dayItems.reduce(
+    (sum, item) => sum + item.salary.breakdown.reduce((breakdownSum, breakdownItem) => breakdownSum + breakdownItem.hours, 0),
+    0,
+  );
+  const form = getForm(date);
+  const manualHoliday = manualHolidays.find((holiday) => holiday.date === date);
+  const isEditingDay = editingShift?.shift_date === date;
+
   return (
-    <div className="month-days">
-      {dates.map((date) => {
-        const dayItems = itemsByDate[date] ?? [];
-        const rowTimeRange = getRowTimeRange(dayItems);
-        const dayTotal = dayItems.reduce((sum, item) => sum + item.salary.total, 0);
-        const dayHours = dayItems.reduce(
-          (sum, item) => sum + item.salary.breakdown.reduce((breakdownSum, breakdownItem) => breakdownSum + breakdownItem.hours, 0),
-          0,
-        );
-        const form = getForm(date);
-        const visualDayType = getDayVisualType(dayItems, form);
-        const manualHoliday = manualHolidays.find((holiday) => holiday.date === date);
-        const isEditingDay = editingShift?.shift_date === date;
-        const isExpanded = expandedDate === date;
-        const rowClassName = [
-          "compact-day-row",
-          isExpanded ? "compact-day-row-open" : "",
-          dayItems.length ? "worked-day-row" : "",
-          visualDayType === "off" ? "off-day-row" : "",
-          visualDayType === "sick" ? "sick-day-row" : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
-        const cardClassName = [
-          "card",
-          "compact-day-card",
-          dayItems.length ? "worked-day-card" : "",
-          visualDayType === "off" ? "off-day-card" : "",
-          visualDayType === "sick" ? "sick-day-card" : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
+    <div className="stack">
+      <section className="card calendar" aria-label="לוח החודש">
+        <div className="cal-grid">
+          {WEEKDAY_HEADERS.map((header) => (
+            <span key={header} className="cal-head" aria-hidden="true">
+              {header}
+            </span>
+          ))}
+          {Array.from({ length: leadingBlanks }, (_, index) => (
+            <span key={`blank-${index}`} aria-hidden="true" />
+          ))}
+          {dates.map((cellDate) => {
+            const cellItems = itemsByDate[cellDate] ?? [];
+            const cellHours = cellItems.reduce(
+              (sum, item) => sum + item.salary.breakdown.reduce((breakdownSum, breakdownItem) => breakdownSum + breakdownItem.hours, 0),
+              0,
+            );
+            const isHoliday = manualHolidays.some((holiday) => holiday.date === cellDate && holiday.type !== "none");
+            const className = [
+              "cal-cell",
+              getCellKind(cellItems),
+              cellDate === selectedDate ? "cal-cell-selected" : "",
+              cellDate === todayKey ? "cal-cell-today" : "",
+              isHoliday ? "cal-cell-holiday" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
 
-        return (
-          <article key={date} className={cardClassName}>
-            <button
-              type="button"
-              className={rowClassName}
-              onClick={() => setExpandedDate((current) => (current === date ? null : date))}
-            >
-              <span className="compact-day-toggle">{isExpanded ? "−" : "+"}</span>
-              <span className="compact-day-row-body">
-                <span className="compact-day-row-top">
-                  <span className="compact-day-row-value compact-day-row-date">{date}</span>
-                  <span className="compact-day-row-value compact-day-row-weekday">{formatWeekday(date)}</span>
-                </span>
-                {dayItems.length ? (
-                  <span className="compact-day-row-bottom">
-                    <span className="compact-day-row-value compact-day-row-start">{rowTimeRange?.start ?? ""}</span>
-                    <span className="compact-day-row-value compact-day-row-end">{rowTimeRange?.end ?? ""}</span>
-                    <span className="compact-day-row-value compact-day-row-hours">{dayHours.toFixed(2)} {labels.hours}</span>
-                  </span>
-                ) : null}
-              </span>
-            </button>
+            return (
+              <button
+                key={cellDate}
+                type="button"
+                className={className}
+                aria-pressed={cellDate === selectedDate}
+                aria-label={`${formatDayLabel(cellDate)}${cellItems.length ? `, ${cellHours.toFixed(2)} ${labels.hours}` : ""}`}
+                onClick={() => setSelectedDate(cellDate)}
+              >
+                <span className="cal-day">{Number(cellDate.slice(8))}</span>
+                <small className="cal-hours">{cellItems.length ? Number(cellHours.toFixed(1)) : ""}</small>
+              </button>
+            );
+          })}
+        </div>
+        <div className="cal-legend" aria-hidden="true">
+          <span><i className="legend-work" />יום / ערב</span>
+          <span><i className="legend-night" />לילה</span>
+          <span><i className="legend-leave" />חופש / מחלה</span>
+          <span><i className="legend-holiday" />חג</span>
+        </div>
+      </section>
 
-            {isExpanded ? (
-              <div className="expanded-day-panel">
-                <div className="row space-between day-card-header">
-                  <div>
-                    <strong>{date}</strong>
-                    <p className="muted">{formatDayLabel(date)}</p>
-                    <p className="muted">{getHolidayLabel(manualHoliday)}</p>
-                  </div>
-                  <div className="day-total">
-                    <span>{dayHours.toFixed(2)} {labels.hours}</span>
-                    <strong>₪{dayTotal.toFixed(2)}</strong>
-                  </div>
-                </div>
+      <section className="card day-detail" aria-labelledby="day-detail-title">
+        <div className="day-detail-head">
+          <div>
+            <h2 id="day-detail-title">{formatDayLabel(date)}</h2>
+            <p className="muted">
+              {getHolidayLabel(manualHoliday)}
+              {manualHoliday && !manualHoliday.id ? ` (${labels.automatic})` : ""}
+              {dayItems.length ? ` · ${dayHours.toFixed(2)} ${labels.hours}` : ""}
+            </p>
+          </div>
+          {dayItems.length ? <strong className="day-detail-total num">₪{dayTotal.toFixed(2)}</strong> : null}
+        </div>
 
-                <div className="field day-holiday-field">
-                  <label>{labels.holidayRule}</label>
-                  <select
-                    value={manualHoliday?.type ?? ""}
-                    onChange={(event) => void handleHolidaySelect(date, event.target.value as HolidayType | "")}
-                  >
-                    <option value="">{labels.regularDay}</option>
-                    <option value="eve">{labels.holidayEve}</option>
-                    <option value="full">{labels.fullHoliday}</option>
-                    <option value="yom_kippur_eve">{labels.yomKippurEve}</option>
-                    <option value="yom_kippur_full">{labels.yomKippurFull}</option>
-                  </select>
-                  {holidayErrors[date] ? <p className="error-text">{holidayErrors[date]}</p> : null}
-                </div>
+        <label className="field holiday-field">
+          <span>{labels.holidayRule}</span>
+          <select value={manualHoliday && manualHoliday.type !== "none" ? manualHoliday.type : ""} onChange={(event) => void handleHolidaySelect(date, event.target.value as HolidayType | "")}>
+            <option value="">{labels.regularDay}</option>
+            <option value="eve">{labels.holidayEve}</option>
+            <option value="full">{labels.fullHoliday}</option>
+            <option value="yom_kippur_eve">{labels.yomKippurEve}</option>
+            <option value="yom_kippur_full">{labels.yomKippurFull}</option>
+            <option value="double">{labels.electionDay}</option>
+          </select>
+          {holidayErrors[date] ? <p className="error-text">{holidayErrors[date]}</p> : null}
+        </label>
 
-                {dayItems.length ? (
-                  <div className="day-shifts">
-                    {dayItems.map(({ shift, salary }) => {
-                      const isEditing = editingShiftId === shift.id;
+        {dayItems.map(({ shift, salary }) => {
+          const isEditing = editingShiftId === shift.id;
 
-                      return (
-                        <div key={shift.id} className={`day-shift${isEditing ? " editing-shift" : ""}`}>
-                          <div className="row space-between">
-                            <span className="shift-time-line">
-                              {formatTime(shift.start_time)} - {formatTime(shift.end_time)} | {getDayTypeLabel(shift.day_type)}
-                            </span>
-                            <strong>₪{salary.total.toFixed(2)}</strong>
-                          </div>
-                          <div className="breakdown-list">
-                            {salary.breakdown.map((item, index) => (
-                              <div className="breakdown-row" key={`${shift.id}-${index}`}>
-                                <span>{item.type}</span>
-                                <span>
-                                  {item.hours.toFixed(2)} {labels.hours} x ₪{item.rate.toFixed(2)} = ₪{item.amount.toFixed(2)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="actions">
-                            <button
-                              type="button"
-                              className={`ghost-button${isEditing ? " active-button" : ""}`}
-                              onClick={() => onEdit(shift)}
-                            >
-                              {isEditing ? labels.editing : labels.edit}
-                            </button>
-                            <button type="button" className="ghost-button danger" onClick={() => void onDelete(shift.id)}>
-                              {labels.delete}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
-                <form className={`compact-day-form${isEditingDay ? " editing-entry" : ""}`} onSubmit={(event) => void handleSubmit(event, date)}>
-                  <div className="compact-form-meta">
-                    <strong className="compact-form-date">{date}</strong>
-                    <span className="muted compact-form-weekday">{formatWeekday(date)}</span>
-                  </div>
-                  <div className="field compact-form-field">
-                    <label>{labels.start}</label>
-                    <TimeInput
-                      value={form.start_time}
-                      onChange={(value) => updateForm(date, (current) => ({ ...current, start_time: value }))}
-                    />
-                  </div>
-                  <div className="field compact-form-field">
-                    <label>{labels.end}</label>
-                    <TimeInput
-                      value={form.end_time}
-                      onChange={(value) => updateForm(date, (current) => ({ ...current, end_time: value }))}
-                    />
-                  </div>
-                  <div className="field compact-form-field">
-                    <label>{labels.type}</label>
-                    <select value={form.day_type} onChange={(event) => updateDayType(date, event.target.value as DayType)}>
-                      <option value="work">{labels.work}</option>
-                      <option value="sick">{labels.sick}</option>
-                      <option value="off">{labels.off}</option>
-                    </select>
-                  </div>
-                  <button type="submit" className="compact-submit-button">{isEditingDay ? labels.save : labels.add}</button>
-                  {isEditingDay ? (
-                    <button type="button" className="ghost-button compact-cancel-button" onClick={onCancelEdit}>
-                      {labels.cancel}
-                    </button>
-                  ) : null}
-                  {errors[date] ? <p className="error-text compact-form-error">{errors[date]}</p> : null}
-                </form>
+          return (
+            <div key={shift.id} className={`shift-block${isEditing ? " shift-block-editing" : ""}`}>
+              <div className="shift-block-head">
+                <b className="num">
+                  {formatTime(shift.start_time)} – {formatTime(shift.end_time)}
+                </b>
+                <span className="muted">{getDayTypeLabel(shift.day_type)}</span>
+                <span className="num shift-block-amount">₪{salary.total.toFixed(2)}</span>
               </div>
-            ) : null}
-          </article>
-        );
-      })}
+              <table className="breakdown-table">
+                <tbody>
+                  {salary.breakdown.map((item, index) => (
+                    <tr key={`${shift.id}-${index}`}>
+                      <td>{item.type}</td>
+                      <td className="num">
+                        {item.hours.toFixed(2)} × ₪{item.rate.toFixed(2)} = ₪{item.amount.toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="shift-block-actions">
+                <button type="button" className={`ghost-button small${isEditing ? " active-button" : ""}`} onClick={() => onEdit(shift)}>
+                  {isEditing ? labels.editing : labels.edit}
+                </button>
+                <button type="button" className="ghost-button small danger" onClick={() => void onDelete(shift.id)}>
+                  {labels.delete}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        <form className={`shift-form${isEditingDay ? " shift-form-editing" : ""}`} onSubmit={(event) => void handleSubmit(event, date)}>
+          <div className="segmented" role="group" aria-label={labels.type}>
+            {(["work", "off", "sick"] as DayType[]).map((dayType) => (
+              <button
+                key={dayType}
+                type="button"
+                aria-pressed={form.day_type === dayType}
+                onClick={() => updateDayType(date, dayType)}
+              >
+                {getDayTypeLabel(dayType)}
+              </button>
+            ))}
+          </div>
+          <div className="shift-form-row">
+            <label className="field">
+              <span>{labels.start}</span>
+              <TimeInput value={form.start_time} onChange={(value) => updateForm(date, (current) => ({ ...current, start_time: value }))} />
+            </label>
+            <label className="field">
+              <span>{labels.end}</span>
+              <TimeInput value={form.end_time} onChange={(value) => updateForm(date, (current) => ({ ...current, end_time: value }))} />
+            </label>
+            <button type="submit" className="shift-form-submit">
+              {isEditingDay ? labels.save : labels.add}
+            </button>
+          </div>
+          {isEditingDay ? (
+            <button type="button" className="ghost-button small" onClick={onCancelEdit}>
+              {labels.cancel}
+            </button>
+          ) : null}
+          {errors[date] ? <p className="error-text">{errors[date]}</p> : null}
+        </form>
+
+      </section>
     </div>
   );
 }

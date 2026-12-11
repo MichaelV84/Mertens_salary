@@ -1,5 +1,6 @@
 export type DayType = "work" | "sick" | "off";
-export type HolidayType = "eve" | "full" | "yom_kippur_eve" | "yom_kippur_full";
+// "double": a whole calendar day at 200% (election day). "none": switches off an automatic holiday.
+export type HolidayType = "eve" | "full" | "yom_kippur_eve" | "yom_kippur_full" | "double" | "none";
 
 export interface ManualHoliday {
   id?: string;

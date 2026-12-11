@@ -5,6 +5,7 @@ import { useAuth } from "../services/auth-context";
 import { formatSupabaseError } from "../services/errors";
 import { extractPdfRows } from "../services/pdfText";
 import type { ManualHoliday, ShiftRecord } from "../types";
+import { withAutoHolidays } from "../utils/autoHolidays";
 import { formatDate } from "../utils/date";
 import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours, type RateLineKey } from "../utils/monthSalary";
 import {
@@ -108,9 +109,9 @@ export function ComparePage() {
         shifts.filter((shift) => shift.shift_date >= monthStart && shift.shift_date <= monthEnd),
         shifts,
         baseRate,
-        manualHolidays,
+        withAutoHolidays(manualHolidays, selectedMonth),
       ),
-    [baseRate, manualHolidays, monthEnd, monthStart, shifts],
+    [baseRate, manualHolidays, monthEnd, monthStart, selectedMonth, shifts],
   );
   const contractHours = sumRateLineHours(shiftRows.flatMap((row) => row.salary.breakdown));
   const selectedMonthLabel = monthKey(selectedMonth).slice(0, 7);

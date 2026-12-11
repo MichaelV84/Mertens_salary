@@ -89,6 +89,10 @@ function isManualHolidayWindow(date: Date, manualHolidays: ManualHoliday[]) {
 
   const dayStart = startOfDay(date);
 
+  if (effectiveType === "double") {
+    return date >= dayStart && date < addDays(dayStart, 1);
+  }
+
   if (effectiveType === "eve" || effectiveType === "yom_kippur_eve") {
     const holidayStart = new Date(dayStart.getFullYear(), dayStart.getMonth(), dayStart.getDate(), 16, 0);
     const holidayEnd = addDays(dayStart, 1);
@@ -101,6 +105,10 @@ function isManualHolidayWindow(date: Date, manualHolidays: ManualHoliday[]) {
 
 function getManualHolidayCategory(date: Date, manualHolidays: ManualHoliday[]) {
   const effectiveHolidayType = getEffectiveHolidayType(formatDateForLookup(date), manualHolidays);
+
+  if (effectiveHolidayType === "double") {
+    return "double" as const;
+  }
 
   if (effectiveHolidayType === "yom_kippur_eve" || effectiveHolidayType === "yom_kippur_full") {
     return "holiday_200" as const;
@@ -130,7 +138,12 @@ function getSupplement(date: Date, manualHolidays: ManualHoliday[], treatAsHolid
   }
 
   if (isManualHolidayWindow(date, manualHolidays)) {
-    if (getManualHolidayCategory(date, manualHolidays) === "holiday_200") {
+    const holidayCategory = getManualHolidayCategory(date, manualHolidays);
+    if (holidayCategory === "double") {
+      return { label: "יום בחירות +100%", supplement: 1, category: "holiday_200" as const };
+    }
+
+    if (holidayCategory === "holiday_200") {
       return { label: "יום כיפור +100%", supplement: 1, category: "holiday_200" as const };
     }
 

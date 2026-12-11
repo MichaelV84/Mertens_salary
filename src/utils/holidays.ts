@@ -10,7 +10,7 @@ function getPreviousDate(date: string) {
 export function getEffectiveHolidayType(date: string, manualHolidays: ManualHoliday[]): HolidayType | null {
   const exactHoliday = manualHolidays.find((holiday) => holiday.date === date);
   if (exactHoliday) {
-    return exactHoliday.type;
+    return exactHoliday.type === "none" ? null : exactHoliday.type;
   }
 
   const previousDayHoliday = manualHolidays.find((holiday) => holiday.date === getPreviousDate(date));

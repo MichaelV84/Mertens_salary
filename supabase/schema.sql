@@ -32,7 +32,7 @@ create table if not exists public.holidays (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.users(id) on delete cascade,
   holiday_date date not null,
-  holiday_type text not null default 'full' check (holiday_type in ('eve', 'full', 'yom_kippur_eve', 'yom_kippur_full')),
+  holiday_type text not null default 'full' check (holiday_type in ('eve', 'full', 'yom_kippur_eve', 'yom_kippur_full', 'double', 'none')),
   label text,
   created_at timestamptz not null default now(),
   unique (user_id, holiday_date)
@@ -58,7 +58,7 @@ begin
 
   alter table public.holidays
   add constraint holidays_holiday_type_check
-  check (holiday_type in ('eve', 'full', 'yom_kippur_eve', 'yom_kippur_full'));
+  check (holiday_type in ('eve', 'full', 'yom_kippur_eve', 'yom_kippur_full', 'double', 'none'));
 end $$;
 
 do $$
