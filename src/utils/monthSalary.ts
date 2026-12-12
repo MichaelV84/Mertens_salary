@@ -72,8 +72,15 @@ export const RATE_LINES: { key: RateLineKey; label: string; multiplier: number; 
   { key: "ot150", label: "150%", multiplier: 1.5, matches: (item) => item.overtime_category === "150" },
   { key: "evening", label: "+20%", multiplier: 0.2, matches: (item) => item.base_category === "evening" },
   { key: "night", label: "+30%", multiplier: 0.3, matches: (item) => item.base_category === "night" },
-  { key: "holiday150", label: "+50%", multiplier: 0.5, matches: (item) => item.base_category === "holiday_150" },
-  { key: "holiday200", label: "+100%", multiplier: 1, matches: (item) => item.base_category === "holiday_200" },
+  // As on the payslip, every Shabbat/holiday hour is in the 50% line; a 200% day (Yom Kippur, election day) adds
+  // another 50% on top. Together they keep the 200% total.
+  {
+    key: "holiday150",
+    label: "+50%",
+    multiplier: 0.5,
+    matches: (item) => item.base_category === "holiday_150" || item.base_category === "holiday_200",
+  },
+  { key: "holiday200", label: "+50% (200%)", multiplier: 0.5, matches: (item) => item.base_category === "holiday_200" },
 ];
 
 export function sumRateLineHours(items: SalaryBreakdownItem[]) {

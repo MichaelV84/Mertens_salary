@@ -18,7 +18,7 @@ const RATE_NAMES: Record<string, string> = {
   "+20%": "ערב +20%",
   "+30%": "לילה +30%",
   "+50%": "שבת/חג +50%",
-  "+100%": "יום כיפור +100%",
+  "+50% (200%)": "כיפור/בחירות +50% נוסף",
 };
 
 export function SummaryCards({ total, hours, leaveHours, workingDays, rateSummary }: SummaryCardsProps) {

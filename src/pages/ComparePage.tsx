@@ -28,7 +28,7 @@ const LINE_NAMES: Record<RateLineKey, string> = {
   evening: "תוספת ערב 20%",
   night: "תוספת לילה 30%",
   holiday150: "תוספת שבת/חג 50%",
-  holiday200: "תוספת חג 100%",
+  holiday200: "כיפור/בחירות: עוד 50% (בתלוש: חג 100%)",
 };
 
 // Office report columns that match payslip lines.
@@ -213,7 +213,7 @@ export function ComparePage() {
     const checks = {
       evening: own.evening - officeDay.evening,
       night: own.night - officeDay.night,
-      holiday: own.holiday150 + own.holiday200 - officeDay.holiday,
+      holiday: own.holiday150 - officeDay.holiday,
     };
     const timesDiffer = ownTimes.replace(/\s/g, "") !== officeTimes.replace(/\s/g, "");
     return { date, own, ownTimes, officeDay, officeTimes, checks, timesDiffer };
@@ -337,7 +337,7 @@ export function ComparePage() {
                       {row.own.night.toFixed(2)} / {row.officeDay.night.toFixed(2)}
                     </td>
                     <td dir="ltr" className={row.checks.holiday > TOLERANCE ? "cell-bad" : ""}>
-                      {(row.own.holiday150 + row.own.holiday200).toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
+                      {row.own.holiday150.toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
                     </td>
                   </tr>
                 ))}
