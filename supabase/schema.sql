@@ -87,6 +87,21 @@ as $$
   );
 $$;
 
+-- Blocked users lose access to their data in the database itself, not only in the UI.
+create or replace function public.is_active()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.users
+    where id = auth.uid() and blocked = false
+  );
+$$;
+
 alter table public.users enable row level security;
 alter table public.settings enable row level security;
 alter table public.shifts enable row level security;
@@ -122,13 +137,16 @@ for update using (public.is_admin())
 with check (public.is_admin());
 
 create policy "settings all self" on public.settings
-for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+for all using (auth.uid() = user_id and public.is_active())
+with check (auth.uid() = user_id and public.is_active());
 
 create policy "shifts all self" on public.shifts
-for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+for all using (auth.uid() = user_id and public.is_active())
+with check (auth.uid() = user_id and public.is_active());
 
 create policy "holidays all self" on public.holidays
-for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+for all using (auth.uid() = user_id and public.is_active())
+with check (auth.uid() = user_id and public.is_active());
 
 create or replace function public.handle_new_user()
 returns trigger

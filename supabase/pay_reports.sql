@@ -14,4 +14,6 @@ alter table public.pay_reports enable row level security;
 
 drop policy if exists "pay_reports all self" on public.pay_reports;
 create policy "pay_reports all self" on public.pay_reports
-for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- public.is_active() is defined in schema.sql.
+for all using (auth.uid() = user_id and public.is_active())
+with check (auth.uid() = user_id and public.is_active());
