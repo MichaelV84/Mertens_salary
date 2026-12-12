@@ -106,11 +106,15 @@ for select using (auth.uid() = id);
 create policy "users read all for admin" on public.users
 for select using (public.is_admin());
 
+-- A user may update their own row but never their own is_admin or blocked flag: the subqueries read the row
+-- as it was before the update. (Checking public.is_admin() here instead let anyone make themselves admin,
+-- because the function also sees the old row.) Matches the live database.
 create policy "users update self" on public.users
 for update using (auth.uid() = id)
 with check (
   auth.uid() = id
-  and public.is_admin() = false
+  and blocked = (select u.blocked from public.users u where u.id = auth.uid())
+  and is_admin = (select u.is_admin from public.users u where u.id = auth.uid())
 );
 
 create policy "users update admin" on public.users
@@ -130,6 +134,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
+set search_path = public
 as $$
 begin
   insert into public.users (id, email) values (new.id, new.email);

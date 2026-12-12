@@ -32,6 +32,9 @@ jobs:
 
       - name: Run tests
         run: npm test
+        env:
+          # The pay rules depend on Israeli time (daylight-saving days); test in that zone.
+          TZ: Asia/Jerusalem
 
       - name: Build
         env:
