@@ -257,4 +257,24 @@ describe("calculateSalary", () => {
     expect(firstSickDay.total).toBe(0);
     expect(secondSickDay.total).toBe(540);
   });
+  it("pays a Sunday morning shift before 07:30 as night, not Shabbat", () => {
+    const result = calculateSalary(combineDateAndTime("2030-01-06", "06:30"), combineDateAndTime("2030-01-06", "15:00"), { baseRate: 60 });
+
+    expect(result.breakdown.map((item) => item.base_category)).toEqual(["night", "regular"]);
+  });
+
+  it("keeps a Saturday night shift at the Shabbat rate after midnight", () => {
+    const result = calculateSalary(combineDateAndTime("2030-01-05", "19:00"), combineDateAndTime("2030-01-05", "05:00"), { baseRate: 60 });
+
+    expect(result.breakdown.every((item) => item.base_category === "holiday_150")).toBe(true);
+  });
+
+  it("does not extend a holiday into the next morning for a shift that starts that morning", () => {
+    const result = calculateSalary(new Date("2026-01-16T06:30:00"), new Date("2026-01-16T15:00:00"), {
+      baseRate: 60,
+      manualHolidays: [{ date: "2026-01-15", type: "full" }],
+    });
+
+    expect(result.breakdown[0].base_category).toBe("night");
+  });
 });

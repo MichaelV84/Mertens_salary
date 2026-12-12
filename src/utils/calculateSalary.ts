@@ -45,7 +45,13 @@ function nextBoundary(date: Date, shiftStart: Date, elapsedHoursOffset: number, 
   return addDays(dayStart, 1);
 }
 
-function isWeekendWindow(date: Date) {
+// Contract: Shabbat runs "until the end of Saturday's night shift", a holiday "until the end of its night shift".
+// So Sunday (or the day after a holiday) before 07:30 belongs to it only for a shift that started the day before.
+function startedBefore(date: Date, shiftStart: Date) {
+  return shiftStart < startOfDay(date);
+}
+
+function isWeekendWindow(date: Date, shiftStart: Date) {
   const day = date.getDay();
   const totalMinutes = date.getHours() * 60 + date.getMinutes();
 
@@ -58,13 +64,13 @@ function isWeekendWindow(date: Date) {
   }
 
   if (day === 0 && totalMinutes < 7 * 60 + 30) {
-    return true;
+    return startedBefore(date, shiftStart);
   }
 
   return false;
 }
 
-function isManualHolidayWindow(date: Date, manualHolidays: ManualHoliday[]) {
+function isManualHolidayWindow(date: Date, manualHolidays: ManualHoliday[], shiftStart: Date) {
   const currentDateKey = formatDateForLookup(date);
   const effectiveType = getEffectiveHolidayType(currentDateKey, manualHolidays);
 
@@ -84,7 +90,7 @@ function isManualHolidayWindow(date: Date, manualHolidays: ManualHoliday[]) {
       30,
     );
 
-    return date >= previousDay && date < previousDayEnd;
+    return date >= previousDay && date < previousDayEnd && startedBefore(date, shiftStart);
   }
 
   const dayStart = startOfDay(date);
@@ -132,12 +138,12 @@ function getManualHolidayCategory(date: Date, manualHolidays: ManualHoliday[]) {
   return null;
 }
 
-function getSupplement(date: Date, manualHolidays: ManualHoliday[], treatAsHoliday: boolean) {
+function getSupplement(date: Date, shiftStart: Date, manualHolidays: ManualHoliday[], treatAsHoliday: boolean) {
   if (treatAsHoliday) {
     return { label: "חג +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
-  if (isManualHolidayWindow(date, manualHolidays)) {
+  if (isManualHolidayWindow(date, manualHolidays, shiftStart)) {
     const holidayCategory = getManualHolidayCategory(date, manualHolidays);
     if (holidayCategory === "double") {
       return { label: "יום בחירות +100%", supplement: 1, category: "holiday_200" as const };
@@ -150,7 +156,7 @@ function getSupplement(date: Date, manualHolidays: ManualHoliday[], treatAsHolid
     return { label: "חג +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
-  if (isWeekendWindow(date)) {
+  if (isWeekendWindow(date, shiftStart)) {
     return { label: "שבת +50%", supplement: 0.5, category: "holiday_150" as const };
   }
 
@@ -288,7 +294,7 @@ export function calculateSalary(
     const segmentEnd = boundary < adjustedEnd ? boundary : adjustedEnd;
     const elapsedHours = elapsedHoursOffset + minutesBetween(start, cursor) / 60;
     const durationHours = minutesBetween(cursor, segmentEnd) / 60;
-    const { label: supplementLabel, supplement, category: baseCategory } = getSupplement(cursor, manualHolidays, treatAsHoliday);
+    const { label: supplementLabel, supplement, category: baseCategory } = getSupplement(cursor, start, manualHolidays, treatAsHoliday);
     const overtimeMultiplier = getOvertimeMultiplier(elapsedHours, regularHoursLimit);
     // Supplements are paid on top of the hour rate, overtime included (as on the payslip).
     const rate = baseRate * (overtimeMultiplier + supplement);
