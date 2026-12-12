@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MonthSelector } from "../components/MonthSelector";
-import { fetchHolidays, fetchPayReports, fetchSettings, fetchShifts, savePayReport } from "../services/api";
+import { fetchHolidays, fetchPayReports, fetchSettings, fetchShifts, savePayReport, upsertShift } from "../services/api";
 import { useAuth } from "../services/auth-context";
 import { formatSupabaseError } from "../services/errors";
 import { extractPdfRows } from "../services/pdfText";
@@ -168,6 +168,28 @@ export function ComparePage() {
     }
   }
 
+  // Copies the office times into the site: one shift is corrected in place, a missing day is added.
+  // Days with several shifts on either side are left for manual editing.
+  async function handleUseOfficeTimes(date: string, officeRange: { start: string; end: string }, shift?: ShiftRecord) {
+    if (!userId) {
+      return;
+    }
+
+    setMessage("");
+    try {
+      await upsertShift(
+        userId,
+        shift
+          ? { ...shift, start_time: officeRange.start, end_time: officeRange.end }
+          : { shift_date: date, start_time: officeRange.start, end_time: officeRange.end, day_type: "work" },
+      );
+      const { start, end } = getMonthContextRange(selectedMonth);
+      setShifts(await fetchShifts(userId, start, end));
+    } catch (error) {
+      setMessage(formatSupabaseError(error, "לא ניתן לעדכן את המשמרת"));
+    }
+  }
+
   async function handleSave() {
     if (!user) {
       return;
@@ -231,7 +253,7 @@ export function ComparePage() {
       holiday: own.holiday150 - officeDay.holiday,
     };
     const timesDiffer = ownTimes.replace(/\s/g, "") !== officeTimes.replace(/\s/g, "");
-    return { date, own, deducted, ownTimes, officeDay, officeTimes, checks, timesDiffer };
+    return { date, own, deducted, ownRows, ownTimes, officeDay, officeTimes, checks, timesDiffer };
   });
   const breakDeducted = dayRows.reduce(
     (sum, row) => ({
@@ -427,6 +449,7 @@ export function ComparePage() {
                   <th>ערב 20% (חוזה / משרד)</th>
                   <th>לילה 30% (חוזה / משרד)</th>
                   <th>שבת/חג (חוזה / משרד)</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -443,6 +466,17 @@ export function ComparePage() {
                     </td>
                     <td dir="ltr" className={row.checks.holiday >= HIGHLIGHT_HOURS ? "cell-bad" : ""}>
                       {row.own.holiday150.toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
+                    </td>
+                    <td>
+                      {row.timesDiffer && row.officeDay.ranges.length === 1 && row.ownRows.length <= 1 ? (
+                        <button
+                          type="button"
+                          className="ghost-button small"
+                          onClick={() => void handleUseOfficeTimes(row.date, row.officeDay.ranges[0], row.ownRows[0]?.shift)}
+                        >
+                          {row.ownRows.length ? "תיקון לפי המשרד" : "הוספה מהמשרד"}
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
