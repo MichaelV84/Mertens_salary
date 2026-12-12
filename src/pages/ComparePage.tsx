@@ -7,7 +7,16 @@ import { extractPdfRows } from "../services/pdfText";
 import type { ManualHoliday, ShiftRecord } from "../types";
 import { withAutoHolidays } from "../utils/autoHolidays";
 import { formatDate } from "../utils/date";
-import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours, type RateLineKey } from "../utils/monthSalary";
+import {
+  calculateMonthShifts,
+  getInitialSelectedMonth,
+  getMonthContextRange,
+  getMonthRange,
+  RATE_LINES,
+  saveSelectedMonth,
+  sumRateLineHours,
+  type RateLineKey,
+} from "../utils/monthSalary";
 import {
   parseMertensPayslip,
   parseOfficeReport,
@@ -65,7 +74,7 @@ export function ComparePage() {
   const { user, loading } = useAuth();
   // Reload on a different user only: a session refresh gives a new user object and used to wipe unsaved uploads.
   const userId = user?.id;
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date());
+  const [selectedMonth, setSelectedMonth] = useState(getInitialSelectedMonth);
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [baseRate, setBaseRate] = useState(60);
   const [manualHolidays, setManualHolidays] = useState<ManualHoliday[]>([]);
@@ -105,6 +114,8 @@ export function ComparePage() {
       isActive = false;
     };
   }, [loading, selectedMonth, userId]);
+
+  useEffect(() => saveSelectedMonth(selectedMonth), [selectedMonth]);
 
   const { start: monthStart, end: monthEnd } = getMonthRange(selectedMonth);
   const shiftRows = useMemo(

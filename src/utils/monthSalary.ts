@@ -7,6 +7,35 @@ export interface ShiftSalaryRow {
   salary: SalaryCalculationResult;
 }
 
+// The month chosen on one tab opens on the other tabs too, and after a reload.
+const selectedMonthStorageKey = "mertens-selected-month";
+
+export function getInitialSelectedMonth() {
+  if (typeof window === "undefined") {
+    return new Date();
+  }
+
+  const storedMonth = window.localStorage.getItem(selectedMonthStorageKey);
+  if (!storedMonth) {
+    return new Date();
+  }
+
+  const [year, month] = storedMonth.split("-").map(Number);
+  if (!year || !month) {
+    return new Date();
+  }
+
+  return new Date(year, month - 1, 1);
+}
+
+export function saveSelectedMonth(month: Date) {
+  try {
+    window.localStorage.setItem(selectedMonthStorageKey, `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`);
+  } catch {
+    // Not remembered; the page still works.
+  }
+}
+
 export function getMonthRange(date: Date) {
   const start = new Date(date.getFullYear(), date.getMonth(), 1);
   const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);

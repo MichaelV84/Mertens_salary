@@ -9,31 +9,19 @@ import { useAuth } from "../services/auth-context";
 import type { HolidayType, ManualHoliday, ShiftInput, ShiftRecord, UserSettings } from "../types";
 import { withAutoHolidays } from "../utils/autoHolidays";
 import { formatDate } from "../utils/date";
-import { calculateMonthShifts, getMonthContextRange, getMonthRange, RATE_LINES, sumRateLineHours } from "../utils/monthSalary";
-
-const selectedMonthStorageKey = "mertens-selected-month";
+import {
+  calculateMonthShifts,
+  getInitialSelectedMonth,
+  getMonthContextRange,
+  getMonthRange,
+  RATE_LINES,
+  saveSelectedMonth,
+  sumRateLineHours,
+} from "../utils/monthSalary";
 
 function getMonthDates(date: Date) {
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   return Array.from({ length: daysInMonth }, (_, index) => formatDate(new Date(date.getFullYear(), date.getMonth(), index + 1)));
-}
-
-function getInitialSelectedMonth() {
-  if (typeof window === "undefined") {
-    return new Date();
-  }
-
-  const storedMonth = window.localStorage.getItem(selectedMonthStorageKey);
-  if (!storedMonth) {
-    return new Date();
-  }
-
-  const [year, month] = storedMonth.split("-").map(Number);
-  if (!year || !month) {
-    return new Date();
-  }
-
-  return new Date(year, month - 1, 1);
 }
 
 export function DashboardPage() {
@@ -106,16 +94,7 @@ export function DashboardPage() {
     [shifts, visibleMonthEnd, visibleMonthStart],
   );
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    window.localStorage.setItem(
-      selectedMonthStorageKey,
-      `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, "0")}`,
-    );
-  }, [selectedMonth]);
+  useEffect(() => saveSelectedMonth(selectedMonth), [selectedMonth]);
 
   const effectiveHolidays = useMemo(() => withAutoHolidays(manualHolidays, selectedMonth), [manualHolidays, selectedMonth]);
   const shiftRows = useMemo(
