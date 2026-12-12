@@ -240,6 +240,18 @@ export function ComparePage() {
     { evening: 0, night: 0, holiday150: 0 },
   );
 
+  // The first check: every hour worked is paid. Paid hours = 100% + 125% + 150% lines of the payslip.
+  const siteWorkedHours = shiftRows
+    .filter((row) => row.shift.day_type === "work")
+    .reduce((sum, row) => sum + row.salary.breakdown.reduce((rowSum, item) => rowSum + item.hours, 0), 0);
+  const officeWorkedHours = office?.days.length ? office.totals.paid + office.totals.breakHours : undefined;
+  const paidHours = mertens
+    ? (mertens.lines.base?.hours ?? 0) + (mertens.lines.ot125?.hours ?? 0) + (mertens.lines.ot150?.hours ?? 0)
+    : undefined;
+  const leaveDays = mertens?.paidDays !== undefined && mertens.workedDays !== undefined ? mertens.paidDays - mertens.workedDays : 0;
+  const workedHours = Math.max(siteWorkedHours, mertens?.workedHours ?? 0, officeWorkedHours ?? 0);
+  const unpaidHours = paidHours !== undefined && leaveDays === 0 ? workedHours - paidHours : 0;
+
   const lineRows = RATE_LINES.map((line) => {
     const contract = contractHours[line.key] - (line.key in breakDeducted ? breakDeducted[line.key as keyof typeof breakDeducted] : 0);
     const paid = mertens ? mertens.lines[line.key]?.hours ?? 0 : undefined;
@@ -292,6 +304,56 @@ export function ComparePage() {
         </div>
         {message ? <div className="status-banner">{message}</div> : null}
       </div>
+
+      {mertens ? (
+        <div className="card stack">
+          <h2 className="compare-title">בדיקת שעות: האם שולמו כל השעות שעבדת?</h2>
+          <div className="table-scroll">
+            <table className="compare-table">
+              <tbody>
+                <tr>
+                  <td>שעות עבודה אצלי (באתר)</td>
+                  <td className="num">{siteWorkedHours.toFixed(2)}</td>
+                </tr>
+                {officeWorkedHours !== undefined ? (
+                  <tr>
+                    <td>שעות עבודה בדו״ח המשרד (כולל הפסקה)</td>
+                    <td className="num">{officeWorkedHours.toFixed(2)}</td>
+                  </tr>
+                ) : null}
+                {mertens.workedHours !== undefined ? (
+                  <tr>
+                    <td>שעות עבודה בפועל לפי התלוש (1083)</td>
+                    <td className="num">{mertens.workedHours.toFixed(2)}</td>
+                  </tr>
+                ) : null}
+                <tr>
+                  <td>שעות ששולמו בתלוש (100% + 125% + 150%)</td>
+                  <td className="num">{paidHours!.toFixed(2)}</td>
+                </tr>
+                {leaveDays > 0 ? (
+                  <tr>
+                    <td>ימי חופש/מחלה ששולמו (ימים בתשלום פחות ימי עבודה)</td>
+                    <td className="num">{leaveDays}</td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          {leaveDays > 0 ? (
+            <p className="muted">
+              החודש שולמו גם {leaveDays} ימי חופש/מחלה, לכן אי אפשר להשוות ישירות. שולמו {(paidHours! - workedHours).toFixed(2)} שעות מעבר
+              לשעות העבודה.
+            </p>
+          ) : unpaidHours > TOLERANCE ? (
+            <div className="warning-banner">
+              שולמו {unpaidHours.toFixed(2)} שעות פחות ממה שעבדת (לפחות ₪{(unpaidHours * baseRate).toFixed(2)}).
+            </div>
+          ) : (
+            <p className="muted">כל שעות העבודה שולמו.</p>
+          )}
+        </div>
+      ) : null}
 
       <div className="card stack">
         <h2 className="compare-title">השוואה חודשית (שעות)</h2>

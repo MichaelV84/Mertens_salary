@@ -46,6 +46,10 @@ export interface MertensPayslip {
   lines: Partial<Record<RateLineKey, PayslipLine>>;
   travel?: number;
   gross?: number;
+  /** Attendance the payslip itself records: codes 1082 (days worked), 1083 (hours worked), 1084 (days paid). */
+  workedDays?: number;
+  workedHours?: number;
+  paidDays?: number;
 }
 
 const HEBREW_MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
@@ -61,6 +65,8 @@ export const PAYSLIP_CODES: Record<string, RateLineKey> = {
 };
 
 const TRAVEL_CODE = "1402";
+
+const ATTENDANCE_CODES = { "1082": "workedDays", "1083": "workedHours", "1084": "paidDays" } as const;
 
 function parseNumber(text: string) {
   const value = Number(text.replace(/,/g, ""));
@@ -174,6 +180,8 @@ const PAYSLIP_COLUMNS = {
   hours: [270, 310],
   rate: [235, 270],
   amount: [100, 150],
+  attendanceCode: [560, 600],
+  attendanceValue: [470, 515],
 } as const;
 
 /** Parses the Mertens payslip (תלוש). Returns null when no salary line was found. */
@@ -190,6 +198,15 @@ export function parseMertensPayslip(rows: TextRow[]): MertensPayslip | null {
     if (result.gross === undefined && text.includes("ברוטו שוטף")) {
       const grossCell = row.find(isNumberCell);
       result.gross = grossCell ? parseNumber(grossCell.text) ?? undefined : undefined;
+    }
+
+    // Attendance block in the side column: "<value> <name> <code>".
+    const attendanceCell = row.find(
+      (cell) => cell.x >= PAYSLIP_COLUMNS.attendanceCode[0] && cell.text.trim() in ATTENDANCE_CODES,
+    );
+    if (attendanceCell) {
+      const key = ATTENDANCE_CODES[attendanceCell.text.trim() as keyof typeof ATTENDANCE_CODES];
+      result[key] = numberIn(row, PAYSLIP_COLUMNS.attendanceValue[0], PAYSLIP_COLUMNS.attendanceValue[1]);
     }
 
     const codeCell = row.find(
