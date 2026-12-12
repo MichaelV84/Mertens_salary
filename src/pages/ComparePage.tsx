@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { MonthSelector } from "../components/MonthSelector";
 import { TimeInput } from "../components/TimeInput";
 import { fetchHolidays, fetchPayReports, fetchSettings, fetchShifts, savePayReport, upsertShift } from "../services/api";
@@ -458,7 +458,8 @@ export function ComparePage() {
               </thead>
               <tbody>
                 {dayRows.map((row) => (
-                  <tr key={row.date}>
+                  <Fragment key={row.date}>
+                    <tr>
                     <td dir="ltr">{row.date.slice(8)}/{row.date.slice(5, 7)}</td>
                     <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.ownTimes || "אין משמרת"}</td>
                     <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.officeTimes}</td>
@@ -491,7 +492,11 @@ export function ComparePage() {
                           {row.ownRows.length ? "עריכה" : "הוספה"}
                         </button>
                       ) : null}
-                      {editing?.date === row.date ? (
+                    </td>
+                  </tr>
+                  {editing?.date === row.date ? (
+                    <tr>
+                      <td colSpan={7}>
                         <form
                           className="inline-edit"
                           onSubmit={(event) => {
@@ -503,6 +508,9 @@ export function ComparePage() {
                             void handleSaveTimes(editing.date, { start: editing.start, end: editing.end }, editing.shift);
                           }}
                         >
+                          <span className="muted num">
+                            {row.date.slice(8)}/{row.date.slice(5, 7)}
+                          </span>
                           <TimeInput value={editing.start} onChange={(value) => setEditing({ ...editing, start: value })} />
                           <TimeInput value={editing.end} onChange={(value) => setEditing({ ...editing, end: value })} />
                           <button type="submit" className="small">
@@ -512,9 +520,10 @@ export function ComparePage() {
                             ביטול
                           </button>
                         </form>
-                      ) : null}
-                    </td>
-                  </tr>
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

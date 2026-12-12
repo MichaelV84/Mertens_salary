@@ -888,9 +888,12 @@ select {
 }
 
 .inline-edit {
+  position: sticky;
+  right: 0;
   display: flex;
   gap: 6px;
   align-items: center;
+  width: max-content;
 }
 
 .inline-edit input {
