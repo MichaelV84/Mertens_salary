@@ -304,12 +304,22 @@ export function ComparePage() {
         <div className="upload-grid">
           <label className="upload-box">
             <span>דו"ח פיצול (משרד)</span>
-            <input type="file" accept="application/pdf" onChange={(event) => void handleUpload(event.target.files?.[0], "office")} />
+            <span className="upload-button">בחירת קובץ PDF</span>
+            <input className="visually-hidden" type="file" accept="application/pdf" onChange={(event) => {
+                void handleUpload(event.target.files?.[0], "office");
+                // Lets the same file be picked again later.
+                event.target.value = "";
+              }} />
             <span className="muted">{office ? `✓ ${office.days.length} ימים` : "לא הועלה"}</span>
           </label>
           <label className="upload-box">
             <span>תלוש מרטנס</span>
-            <input type="file" accept="application/pdf" onChange={(event) => void handleUpload(event.target.files?.[0], "mertens")} />
+            <span className="upload-button">בחירת קובץ PDF</span>
+            <input className="visually-hidden" type="file" accept="application/pdf" onChange={(event) => {
+                void handleUpload(event.target.files?.[0], "mertens");
+                // Lets the same file be picked again later.
+                event.target.value = "";
+              }} />
             <span className="muted">{mertens ? "✓ נטען" : "לא הועלה"}</span>
           </label>
         </div>
