@@ -736,8 +736,19 @@ select {
 }
 
 .compare-table input {
-  width: 90px;
+  width: 72px;
   min-height: 36px;
+  padding: 0 6px;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 6px;
+}
+
+/* Lines Mertens computes by rules we do not know: shown for information, never highlighted. */
+.compare-table .row-info td {
+  color: var(--muted);
 }
 
 .compare-table tfoot td {
@@ -750,9 +761,7 @@ select {
   color: var(--danger);
 }
 
-.compare-table .diff-more td {
-  background: var(--good-bg);
-}
+
 
 /* ---------- login ---------- */
 .auth-shell {
@@ -869,4 +878,11 @@ select {
   .shift-form-submit {
     grid-column: 1 / -1;
   }
+}
+
+/* Long line names wrap so the table fits a phone without sideways scrolling. */
+.compare-table td:first-child,
+.compare-table th:first-child {
+  white-space: normal;
+  min-width: 120px;
 }

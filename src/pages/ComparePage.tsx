@@ -29,6 +29,8 @@ const CONTRACT_CLEAR_LINES = new Set<RateLineKey>(["evening", "night", "holiday1
 
 // Hours closer than this are treated as equal (reports round to 0.01 per line).
 const TOLERANCE = 0.05;
+// Highlight only a clear underpayment, not rounding or a few minutes.
+const HIGHLIGHT_HOURS = 0.5;
 
 const LINE_NAMES: Record<RateLineKey, string> = {
   base: "שעות רגילות 100%",
@@ -371,7 +373,12 @@ export function ComparePage() {
             </thead>
             <tbody>
               {lineRows.map((row) => (
-                <tr key={row.line.key} className={row.missingHours > TOLERANCE ? "diff-bad" : row.missingHours < -TOLERANCE ? "diff-more" : ""}>
+                <tr
+                  key={row.line.key}
+                  className={
+                    !CONTRACT_CLEAR_LINES.has(row.line.key) ? "row-info" : row.missingHours >= HIGHLIGHT_HOURS ? "diff-bad" : ""
+                  }
+                >
                   <td>
                     {LINE_NAMES[row.line.key]}
                     {CONTRACT_CLEAR_LINES.has(row.line.key) ? "" : " *"}
@@ -428,13 +435,13 @@ export function ComparePage() {
                     <td dir="ltr">{row.date.slice(8)}/{row.date.slice(5, 7)}</td>
                     <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.ownTimes || "אין משמרת"}</td>
                     <td dir="ltr" className={row.timesDiffer ? "cell-bad" : ""}>{row.officeTimes}</td>
-                    <td dir="ltr" className={row.checks.evening > TOLERANCE ? "cell-bad" : ""}>
+                    <td dir="ltr" className={row.checks.evening >= HIGHLIGHT_HOURS ? "cell-bad" : ""}>
                       {row.own.evening.toFixed(2)} / {row.officeDay.evening.toFixed(2)}
                     </td>
-                    <td dir="ltr" className={row.checks.night > TOLERANCE ? "cell-bad" : ""}>
+                    <td dir="ltr" className={row.checks.night >= HIGHLIGHT_HOURS ? "cell-bad" : ""}>
                       {row.own.night.toFixed(2)} / {row.officeDay.night.toFixed(2)}
                     </td>
-                    <td dir="ltr" className={row.checks.holiday > TOLERANCE ? "cell-bad" : ""}>
+                    <td dir="ltr" className={row.checks.holiday >= HIGHLIGHT_HOURS ? "cell-bad" : ""}>
                       {row.own.holiday150.toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
                     </td>
                   </tr>
