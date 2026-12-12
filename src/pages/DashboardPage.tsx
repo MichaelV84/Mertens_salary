@@ -38,6 +38,8 @@ function getInitialSelectedMonth() {
 
 export function DashboardPage() {
   const { user, loading } = useAuth();
+  // Reload on a different user only: a session refresh gives a new user object and used to wipe unsaved uploads.
+  const userId = user?.id;
   const [selectedMonth, setSelectedMonth] = useState(getInitialSelectedMonth);
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [settings, setSettings] = useState<UserSettings>({
@@ -50,7 +52,7 @@ export function DashboardPage() {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    if (!user || loading) {
+    if (!userId || loading) {
       return;
     }
 
@@ -61,9 +63,9 @@ export function DashboardPage() {
 
     measureAsync("dashboard:initial-load", async () => {
       const [loadedShifts, loadedSettings, loadedHolidays] = await Promise.all([
-        fetchShifts(user.id, start, end),
-        fetchSettings(user.id),
-        fetchHolidays(user.id),
+        fetchShifts(userId, start, end),
+        fetchSettings(userId),
+        fetchHolidays(userId),
       ]);
       return [loadedShifts, loadedSettings, loadedHolidays] as const;
     })
@@ -96,7 +98,7 @@ export function DashboardPage() {
     return () => {
       isActive = false;
     };
-  }, [loading, selectedMonth, user]);
+  }, [loading, selectedMonth, userId]);
 
   const { start: visibleMonthStart, end: visibleMonthEnd } = useMemo(() => getMonthRange(selectedMonth), [selectedMonth]);
   const visibleShifts = useMemo(

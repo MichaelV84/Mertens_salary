@@ -16,6 +16,8 @@ import {
   type OfficeTotals,
 } from "../utils/parseReports";
 
+const CONTRACT_CLEAR_LINES = new Set<RateLineKey>(["evening", "night", "holiday150"]);
+
 // Hours closer than this are treated as equal (reports round to 0.01 per line).
 const TOLERANCE = 0.05;
 
@@ -61,6 +63,8 @@ function NumberInput({ value, onChange }: { value: number | undefined; onChange:
 
 export function ComparePage() {
   const { user, loading } = useAuth();
+  // Reload on a different user only: a session refresh gives a new user object and used to wipe unsaved uploads.
+  const userId = user?.id;
   const [selectedMonth, setSelectedMonth] = useState(() => new Date());
   const [shifts, setShifts] = useState<ShiftRecord[]>([]);
   const [baseRate, setBaseRate] = useState(60);
@@ -71,7 +75,7 @@ export function ComparePage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!user || loading) {
+    if (!userId || loading) {
       return;
     }
 
@@ -79,7 +83,7 @@ export function ComparePage() {
     const { start, end } = getMonthContextRange(selectedMonth);
     setMessage("");
 
-    Promise.all([fetchShifts(user.id, start, end), fetchSettings(user.id), fetchHolidays(user.id), fetchPayReports(user.id, monthKey(selectedMonth))])
+    Promise.all([fetchShifts(userId, start, end), fetchSettings(userId), fetchHolidays(userId), fetchPayReports(userId, monthKey(selectedMonth))])
       .then(([loadedShifts, settings, holidays, reports]) => {
         if (!isActive) {
           return;
@@ -100,7 +104,7 @@ export function ComparePage() {
     return () => {
       isActive = false;
     };
-  }, [loading, selectedMonth, user]);
+  }, [loading, selectedMonth, userId]);
 
   const { start: monthStart, end: monthEnd } = getMonthRange(selectedMonth);
   const shiftRows = useMemo(
@@ -194,7 +198,11 @@ export function ComparePage() {
     const missingHours = paid === undefined ? 0 : contract - paid;
     return { line, contract, paid, officeHours, missingHours, missingAmount: missingHours * baseRate * line.multiplier };
   });
-  const totalMissing = lineRows.reduce((sum, row) => sum + row.missingAmount, 0);
+  // Only shift supplements have clear contract rules (time windows). Mertens' overtime and holiday lines follow
+  // rules we do not fully know, so they are shown but not added to the total.
+  const totalMissing = lineRows
+    .filter((row) => CONTRACT_CLEAR_LINES.has(row.line.key))
+    .reduce((sum, row) => sum + row.missingAmount, 0);
 
   const dayRows = (office?.days ?? []).map((officeDay) => {
     const date = `${selectedMonthLabel}-${String(officeDay.day).padStart(2, "0")}`;
@@ -266,7 +274,10 @@ export function ComparePage() {
             <tbody>
               {lineRows.map((row) => (
                 <tr key={row.line.key} className={row.missingHours > TOLERANCE ? "diff-bad" : row.missingHours < -TOLERANCE ? "diff-more" : ""}>
-                  <td>{LINE_NAMES[row.line.key]}</td>
+                  <td>
+                    {LINE_NAMES[row.line.key]}
+                    {CONTRACT_CLEAR_LINES.has(row.line.key) ? "" : " *"}
+                  </td>
                   <td dir="ltr">{formatHours(row.contract)}</td>
                   <td dir="ltr">
                     {office && OFFICE_LINE[row.line.key] ? (
@@ -284,7 +295,7 @@ export function ComparePage() {
             {mertens ? (
               <tfoot>
                 <tr>
-                  <td colSpan={5}>{totalMissing >= 0 ? "סה״כ חסר בתלוש" : "סה״כ שולם יותר מהחוזה"}</td>
+                  <td colSpan={5}>{totalMissing >= 0 ? "סה״כ חסר בתוספות משמרת (20/30/50%)" : "תוספות משמרת: שולם יותר מהחוזה"}</td>
                   <td dir="ltr">₪{Math.abs(totalMissing).toFixed(2)}</td>
                 </tr>
               </tfoot>
@@ -292,7 +303,9 @@ export function ComparePage() {
           </table>
         </div>
         <p className="muted">
-          חיובי = שולם פחות מהחוזה. שעות רגילות בתלוש כוללות גם ימי חופשה ומחלה, לכן שם ייתכן הפרש.
+          חיובי = שולם פחות מהחוזה. הסה״כ כולל רק תוספות משמרת, שהכללים שלהן ברורים בחוזה. שעות נוספות ותוספת חג
+          מחושבות אצל מרטנס בכללים שלא ידועים לנו במלואם, לכן מוצגות להשוואה בלבד. שעות רגילות בתלוש כוללות גם ימי
+          חופשה ומחלה.
         </p>
       </div>
 
