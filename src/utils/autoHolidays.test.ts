@@ -3,7 +3,7 @@ import { getAutoHolidays, withAutoHolidays } from "./autoHolidays";
 import { calculateSalary } from "./calculateSalary";
 
 describe("getAutoHolidays", () => {
-  it("marks 2026 rest-day holidays with their eves, like the office report", () => {
+  it("marks 2026 rest-day holidays with their eves", () => {
     const byDate = Object.fromEntries(getAutoHolidays(2026).map((holiday) => [holiday.date, holiday.type]));
 
     expect(byDate["2026-04-01"]).toBe("eve");
@@ -13,7 +13,7 @@ describe("getAutoHolidays", () => {
     expect(byDate["2026-09-13"]).toBe("full");
     expect(byDate["2026-09-20"]).toBe("yom_kippur_eve");
     expect(byDate["2026-09-21"]).toBe("yom_kippur_full");
-    // Hoshana Raba is the eve of Shmini Atzeret: the office paid 50% that evening.
+    // Hoshana Raba is the eve of Shmini Atzeret.
     expect(byDate["2026-10-02"]).toBe("eve");
     expect(byDate["2026-10-03"]).toBe("full");
     expect(byDate["2026-04-22"]).toBe("full");

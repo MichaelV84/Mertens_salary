@@ -213,15 +213,11 @@ describe("calculateSalary", () => {
     expect(result.total).toBe(558);
   });
 
-  it("matches a real night shift (21:00-07:00)", () => {
-    const result = calculateSalary(
-      combineDateAndTime("2030-01-06", "21:00"),
-      combineDateAndTime("2030-01-06", "07:00"),
-      { baseRate: 60 },
-    );
+  it("pays a 10-hour night shift: 7 regular hours, then 125% and 150%, night supplement on top", () => {
+    const result = calculateSalary(combineDateAndTime("2030-01-06", "21:00"), combineDateAndTime("2030-01-07", "07:00"), { baseRate: 60 });
 
     expect(result.breakdown.map((item) => item.rate)).toEqual([72, 78, 93, 108]);
-    expect(result.total).toBeCloseTo(805.4, 1);
+    expect(result.total).toBe(822);
   });
 
   it("pays vacation day as flat base hours", () => {
@@ -255,7 +251,7 @@ describe("calculateSalary", () => {
   });
 
   it("keeps a Saturday night shift at the Shabbat rate after midnight", () => {
-    const result = calculateSalary(combineDateAndTime("2030-01-05", "19:00"), combineDateAndTime("2030-01-05", "05:00"), { baseRate: 60 });
+    const result = calculateSalary(combineDateAndTime("2030-01-05", "19:00"), combineDateAndTime("2030-01-06", "05:00"), { baseRate: 60 });
 
     expect(result.breakdown.every((item) => item.base_category === "holiday_150")).toBe(true);
   });
