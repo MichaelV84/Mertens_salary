@@ -201,8 +201,47 @@ export function ComparePage() {
     setOffice((current) => ({ days: current?.days ?? [], month: current?.month, totals: { ...(current?.totals ?? emptyOfficeTotals), [key]: value } }));
   }
 
+  // The office deducts its 30-minute break from regular hours first, then from supplement hours. The break is
+  // settled between the office and Mertens, so it is not an underpayment: deduct it from the contract hours too.
+  const dayRows = (office?.days ?? []).map((officeDay) => {
+    const date = `${selectedMonthLabel}-${String(officeDay.day).padStart(2, "0")}`;
+    const ownRows = shiftRows.filter((row) => row.shift.shift_date === date);
+    const ownItems = ownRows.flatMap((row) => row.salary.breakdown);
+    const raw = sumRateLineHours(ownItems);
+    let breakLeft = officeDay.breakHours;
+    const take = (hours: number) => {
+      const taken = Math.min(hours, breakLeft);
+      breakLeft -= taken;
+      return taken;
+    };
+    take(ownItems.filter((item) => item.base_category === "regular").reduce((sum, item) => sum + item.hours, 0));
+    const deducted = { evening: take(raw.evening), night: take(raw.night), holiday150: take(raw.holiday150) };
+    const own = {
+      evening: raw.evening - deducted.evening,
+      night: raw.night - deducted.night,
+      holiday150: raw.holiday150 - deducted.holiday150,
+    };
+    const ownTimes = ownRows.map((row) => `${row.shift.start_time.slice(0, 5)}–${row.shift.end_time.slice(0, 5)}`).join(", ");
+    const officeTimes = officeDay.ranges.map((range) => `${range.start}–${range.end}`).join(", ");
+    const checks = {
+      evening: own.evening - officeDay.evening,
+      night: own.night - officeDay.night,
+      holiday: own.holiday150 - officeDay.holiday,
+    };
+    const timesDiffer = ownTimes.replace(/\s/g, "") !== officeTimes.replace(/\s/g, "");
+    return { date, own, deducted, ownTimes, officeDay, officeTimes, checks, timesDiffer };
+  });
+  const breakDeducted = dayRows.reduce(
+    (sum, row) => ({
+      evening: sum.evening + row.deducted.evening,
+      night: sum.night + row.deducted.night,
+      holiday150: sum.holiday150 + row.deducted.holiday150,
+    }),
+    { evening: 0, night: 0, holiday150: 0 },
+  );
+
   const lineRows = RATE_LINES.map((line) => {
-    const contract = contractHours[line.key];
+    const contract = contractHours[line.key] - (line.key in breakDeducted ? breakDeducted[line.key as keyof typeof breakDeducted] : 0);
     const paid = mertens ? mertens.lines[line.key]?.hours ?? 0 : undefined;
     const officeKey = OFFICE_LINE[line.key];
     const officeHours = office && officeKey ? office.totals[officeKey] : undefined;
@@ -215,20 +254,6 @@ export function ComparePage() {
     .filter((row) => CONTRACT_CLEAR_LINES.has(row.line.key))
     .reduce((sum, row) => sum + row.missingAmount, 0);
 
-  const dayRows = (office?.days ?? []).map((officeDay) => {
-    const date = `${selectedMonthLabel}-${String(officeDay.day).padStart(2, "0")}`;
-    const ownRows = shiftRows.filter((row) => row.shift.shift_date === date);
-    const own = sumRateLineHours(ownRows.flatMap((row) => row.salary.breakdown));
-    const ownTimes = ownRows.map((row) => `${row.shift.start_time.slice(0, 5)}–${row.shift.end_time.slice(0, 5)}`).join(", ");
-    const officeTimes = officeDay.ranges.map((range) => `${range.start}–${range.end}`).join(", ");
-    const checks = {
-      evening: own.evening - officeDay.evening,
-      night: own.night - officeDay.night,
-      holiday: own.holiday150 - officeDay.holiday,
-    };
-    const timesDiffer = ownTimes.replace(/\s/g, "") !== officeTimes.replace(/\s/g, "");
-    return { date, own, ownTimes, officeDay, officeTimes, checks, timesDiffer };
-  });
 
   return (
     <div className="stack">
@@ -314,7 +339,7 @@ export function ComparePage() {
           </table>
         </div>
         <p className="muted">
-          חיובי = שולם פחות מהחוזה. הסה״כ כולל רק תוספות משמרת, שהכללים שלהן ברורים בחוזה. שעות נוספות ותוספת חג
+          חיובי = שולם פחות מהחוזה. שעות החוזה מוצגות אחרי ניכוי ההפסקה כמו בדו״ח המשרד. הסה״כ כולל רק תוספות משמרת, שהכללים שלהן ברורים בחוזה. שעות נוספות ותוספת חג
           מחושבות אצל מרטנס בכללים שלא ידועים לנו במלואם, לכן מוצגות להשוואה בלבד. שעות רגילות בתלוש כוללות גם ימי
           חופשה ומחלה.
         </p>
