@@ -360,9 +360,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
       profileRef.current = cachedProfile;
       setLoading(false);
 
-      if (!cachedProfile) {
-        scheduleProfileRefresh(bootstrapAuthState.user, true, bootstrapProfileRefreshDelayMs);
-      }
+      // Refresh once even with a cached profile, so admin/blocked changes reach a returning user.
+      scheduleProfileRefresh(bootstrapAuthState.user, true, bootstrapProfileRefreshDelayMs);
     } else {
       void getBootstrapAuthState().then((initialState) => {
         if (!isActive) {
@@ -375,9 +374,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         profileRef.current = cachedProfile;
         setProfile(cachedProfile);
 
-        if (!cachedProfile) {
-          scheduleProfileRefresh(initialState.user, true, bootstrapProfileRefreshDelayMs);
-        }
+        scheduleProfileRefresh(initialState.user, true, bootstrapProfileRefreshDelayMs);
       });
     }
 
@@ -506,9 +503,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
         userRef.current = null;
         profileRef.current = null;
         clearCachedProfile();
-        clearStoredSupabaseSession();
 
         if (!supabase) {
+          clearStoredSupabaseSession();
           if (typeof window !== "undefined") {
             window.location.replace(getAppUrl("login"));
           }
@@ -516,6 +513,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
 
         try {
+          // Sign out before clearing storage: with the session already gone the server never revoked the token.
           await supabase.auth.signOut({ scope: "local" });
         } finally {
           clearStoredSupabaseSession();
