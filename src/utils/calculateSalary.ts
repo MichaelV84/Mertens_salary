@@ -232,14 +232,13 @@ function pushBreakdown(breakdown: SalaryBreakdownItem[], item: SalaryBreakdownIt
   breakdown.push(item);
 }
 
-function getFlatDayResult(start: Date, end: Date, baseRate: number, type: string, paid: boolean): SalaryCalculationResult {
+function getFlatDayResult(start: Date, end: Date, rate: number, type: string): SalaryCalculationResult {
   let adjustedEnd = end;
   if (adjustedEnd <= start) {
     adjustedEnd = addDays(adjustedEnd, 1);
   }
 
   const hours = Number((minutesBetween(start, adjustedEnd) / 60).toFixed(2));
-  const rate = paid ? baseRate : 0;
   const amount = Number((hours * rate).toFixed(2));
 
   return {
@@ -275,17 +274,15 @@ export function calculateSalary(
   const manualHolidays = options.manualHolidays ?? [];
 
   if (options.dayType === "off") {
-    return getFlatDayResult(start, adjustedEnd, baseRate, "יום חופש 100%", true);
+    return getFlatDayResult(start, adjustedEnd, baseRate, "יום חופש 100%");
   }
 
   if (options.dayType === "sick") {
-    return getFlatDayResult(
-      start,
-      adjustedEnd,
-      baseRate,
-      options.isPaidSickDay ? "מחלה 100%" : "מחלה - יום ראשון ללא תשלום",
-      options.isPaidSickDay ?? false,
-    );
+    // Sick Pay Law: day 1 unpaid, days 2-3 at 50%, from day 4 at 100% (the payslip pays it this way).
+    const sickDayNumber = options.sickDayNumber ?? 1;
+    const fraction = sickDayNumber <= 1 ? 0 : sickDayNumber <= 3 ? 0.5 : 1;
+    const label = fraction === 0 ? "מחלה - יום ראשון ללא תשלום" : `מחלה ${fraction * 100}%`;
+    return getFlatDayResult(start, adjustedEnd, baseRate * fraction, label);
   }
 
   const breakdown: SalaryBreakdownItem[] = [];

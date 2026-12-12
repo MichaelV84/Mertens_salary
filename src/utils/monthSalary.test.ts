@@ -11,3 +11,14 @@ describe("calculateMonthShifts", () => {
     expect(row.salary.breakdown.reduce((sum, item) => sum + item.hours, 0)).toBe(6);
   });
 });
+
+describe("sick streak", () => {
+  it("counts consecutive sick days, also across the month start", () => {
+    const sick = (id: string, date: string): ShiftRecord => ({ id, shift_date: date, start_time: "07:30:00", end_time: "16:30:00", day_type: "sick" });
+    const context = [sick("a", "2026-02-27"), sick("b", "2026-02-28"), sick("c", "2026-03-01"), sick("d", "2026-03-02"), sick("e", "2026-03-04")];
+    const rows = calculateMonthShifts(context.slice(2), context, 60, []);
+
+    // 01/03 is day 3 (half), 02/03 day 4 (full), 04/03 starts a new streak (unpaid).
+    expect(rows.map((row) => row.salary.total)).toEqual([270, 540, 0]);
+  });
+});

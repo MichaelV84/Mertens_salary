@@ -1,8 +1,8 @@
 import type { ManualHoliday, SalaryBreakdownItem, SalaryCalculationResult, ShiftRecord } from "../types";
 import { calculateSalary } from "./calculateSalary";
-import { combineDateAndTime, formatDate } from "./date";
+import { combineDateAndTime, formatDate, shiftDate } from "./date";
 
-export interface ShiftSalaryRow {
+interface ShiftSalaryRow {
   shift: ShiftRecord;
   salary: SalaryCalculationResult;
 }
@@ -45,10 +45,10 @@ export function getMonthRange(date: Date) {
   };
 }
 
-// Includes the last day of the previous month: needed to know if a sick day continues a sick streak.
+// Includes the last 3 days of the previous month: needed to know a sick day's place in its sick streak.
 export function getMonthContextRange(date: Date) {
   const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  start.setDate(start.getDate() - 1);
+  start.setDate(start.getDate() - 3);
 
   const end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
 
@@ -58,16 +58,15 @@ export function getMonthContextRange(date: Date) {
   };
 }
 
-function getNextDate(date: string) {
-  const nextDate = new Date(`${date}T00:00:00`);
-  nextDate.setDate(nextDate.getDate() + 1);
-  return formatDate(nextDate);
-}
-
-function getPreviousDate(date: string) {
-  const previousDate = new Date(`${date}T00:00:00`);
-  previousDate.setDate(previousDate.getDate() - 1);
-  return formatDate(previousDate);
+// Position of a sick day in its streak of consecutive sick days (capped at 4: from day 4 the rate stops changing).
+function getSickDayNumber(date: string, sickDates: Set<string>) {
+  let number = 1;
+  let previous = shiftDate(date, -1);
+  while (number < 4 && sickDates.has(previous)) {
+    number += 1;
+    previous = shiftDate(previous, -1);
+  }
+  return number;
 }
 
 /** Salary of every shift of the month; `contextShifts` may include days outside the month. */
@@ -86,11 +85,11 @@ export function calculateMonthShifts(
       const elapsedHoursOffset = elapsedHoursByDate[shift.shift_date] ?? 0;
       // An overnight shift ends on the next calendar date; building it from that date keeps a time that does not
       // exist on the start date (the skipped daylight-saving hour) from shifting the end by an hour.
-      const endDate = shift.end_time.slice(0, 5) <= shift.start_time.slice(0, 5) ? getNextDate(shift.shift_date) : shift.shift_date;
+      const endDate = shift.end_time.slice(0, 5) <= shift.start_time.slice(0, 5) ? shiftDate(shift.shift_date, 1) : shift.shift_date;
       const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(endDate, shift.end_time), {
         baseRate,
         elapsedHoursOffset,
-        isPaidSickDay: shift.day_type === "sick" && sickDates.has(getPreviousDate(shift.shift_date)),
+        sickDayNumber: shift.day_type === "sick" ? getSickDayNumber(shift.shift_date, sickDates) : undefined,
         manualHolidays,
         dayType: shift.day_type,
       });

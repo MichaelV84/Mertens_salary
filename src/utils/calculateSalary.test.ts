@@ -242,20 +242,11 @@ describe("calculateSalary", () => {
     ]);
   });
 
-  it("does not pay first sick day and pays sick day from the second consecutive day", () => {
-    const firstSickDay = calculateSalary(
-      new Date("2026-01-12T07:30:00"),
-      new Date("2026-01-12T16:30:00"),
-      { baseRate: 60, dayType: "sick", isPaidSickDay: false },
-    );
-    const secondSickDay = calculateSalary(
-      new Date("2026-01-13T07:30:00"),
-      new Date("2026-01-13T16:30:00"),
-      { baseRate: 60, dayType: "sick", isPaidSickDay: true },
-    );
+  it("pays sick days by the Sick Pay Law: day 1 none, days 2-3 half, from day 4 full", () => {
+    const sickDay = (sickDayNumber: number) =>
+      calculateSalary(new Date("2026-01-12T07:30:00"), new Date("2026-01-12T16:30:00"), { baseRate: 60, dayType: "sick", sickDayNumber }).total;
 
-    expect(firstSickDay.total).toBe(0);
-    expect(secondSickDay.total).toBe(540);
+    expect([1, 2, 3, 4, 5].map(sickDay)).toEqual([0, 270, 270, 540, 540]);
   });
   it("pays a Sunday morning shift before 07:30 as night, not Shabbat", () => {
     const result = calculateSalary(combineDateAndTime("2030-01-06", "06:30"), combineDateAndTime("2030-01-06", "15:00"), { baseRate: 60 });

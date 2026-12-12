@@ -26,7 +26,8 @@ export interface SalaryCalculationOptions {
   baseRate?: number;
   dayType?: DayType;
   elapsedHoursOffset?: number;
-  isPaidSickDay?: boolean;
+  /** 1 for the first day of a sick streak, 2 for the second, and so on. */
+  sickDayNumber?: number;
   manualHolidays?: ManualHoliday[];
   treatAsHoliday?: boolean;
   now?: Date;
