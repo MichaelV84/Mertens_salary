@@ -886,3 +886,15 @@ select {
   white-space: normal;
   min-width: 120px;
 }
+
+.inline-edit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.inline-edit input {
+  width: 76px;
+  min-height: 40px;
+  text-align: center;
+}

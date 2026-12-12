@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MonthSelector } from "../components/MonthSelector";
+import { TimeInput } from "../components/TimeInput";
 import { fetchHolidays, fetchPayReports, fetchSettings, fetchShifts, savePayReport, upsertShift } from "../services/api";
 import { useAuth } from "../services/auth-context";
 import { formatSupabaseError } from "../services/errors";
@@ -84,6 +85,8 @@ export function ComparePage() {
   const [mertens, setMertens] = useState<MertensPayslip | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // Inline editor in the daily table: the day being edited and its times.
+  const [editing, setEditing] = useState<{ date: string; start: string; end: string; shift?: ShiftRecord } | null>(null);
 
   useEffect(() => {
     if (!userId || loading) {
@@ -170,7 +173,7 @@ export function ComparePage() {
 
   // Copies the office times into the site: one shift is corrected in place, a missing day is added.
   // Days with several shifts on either side are left for manual editing.
-  async function handleUseOfficeTimes(date: string, officeRange: { start: string; end: string }, shift?: ShiftRecord) {
+  async function handleSaveTimes(date: string, times: { start: string; end: string }, shift?: ShiftRecord) {
     if (!userId) {
       return;
     }
@@ -180,11 +183,12 @@ export function ComparePage() {
       await upsertShift(
         userId,
         shift
-          ? { ...shift, start_time: officeRange.start, end_time: officeRange.end }
-          : { shift_date: date, start_time: officeRange.start, end_time: officeRange.end, day_type: "work" },
+          ? { ...shift, start_time: times.start, end_time: times.end }
+          : { shift_date: date, start_time: times.start, end_time: times.end, day_type: "work" },
       );
       const { start, end } = getMonthContextRange(selectedMonth);
       setShifts(await fetchShifts(userId, start, end));
+      setEditing(null);
     } catch (error) {
       setMessage(formatSupabaseError(error, "לא ניתן לעדכן את המשמרת"));
     }
@@ -468,14 +472,46 @@ export function ComparePage() {
                       {row.own.holiday150.toFixed(2)} / {row.officeDay.holiday.toFixed(2)}
                     </td>
                     <td>
-                      {row.timesDiffer && row.officeDay.ranges.length === 1 && row.ownRows.length <= 1 ? (
+                      {row.ownRows.length <= 1 && editing?.date !== row.date ? (
                         <button
                           type="button"
                           className="ghost-button small"
-                          onClick={() => void handleUseOfficeTimes(row.date, row.officeDay.ranges[0], row.ownRows[0]?.shift)}
+                          onClick={() => {
+                            const officeRange = row.officeDay.ranges[0];
+                            const shift = row.ownRows[0]?.shift;
+                            setEditing({
+                              date: row.date,
+                              // Start from the office times: they are usually the right ones.
+                              start: officeRange?.start ?? shift?.start_time.slice(0, 5) ?? "",
+                              end: officeRange?.end ?? shift?.end_time.slice(0, 5) ?? "",
+                              shift,
+                            });
+                          }}
                         >
-                          {row.ownRows.length ? "תיקון לפי המשרד" : "הוספה מהמשרד"}
+                          {row.ownRows.length ? "עריכה" : "הוספה"}
                         </button>
+                      ) : null}
+                      {editing?.date === row.date ? (
+                        <form
+                          className="inline-edit"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(editing.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(editing.end)) {
+                              setMessage("הזינו שעה בפורמט 00:00");
+                              return;
+                            }
+                            void handleSaveTimes(editing.date, { start: editing.start, end: editing.end }, editing.shift);
+                          }}
+                        >
+                          <TimeInput value={editing.start} onChange={(value) => setEditing({ ...editing, start: value })} />
+                          <TimeInput value={editing.end} onChange={(value) => setEditing({ ...editing, end: value })} />
+                          <button type="submit" className="small">
+                            שמירה
+                          </button>
+                          <button type="button" className="ghost-button small" onClick={() => setEditing(null)}>
+                            ביטול
+                          </button>
+                        </form>
                       ) : null}
                     </td>
                   </tr>
