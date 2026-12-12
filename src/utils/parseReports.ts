@@ -1,7 +1,7 @@
 import type { RateLineKey } from "./monthSalary";
 
 /** One text fragment of a PDF line; x is the left edge in PDF points. */
-export interface TextCell {
+interface TextCell {
   x: number;
   text: string;
 }
@@ -9,7 +9,7 @@ export interface TextCell {
 /** Cells of one visual line, sorted left to right. Lines go top to bottom. */
 export type TextRow = TextCell[];
 
-export interface OfficeDay {
+interface OfficeDay {
   day: number;
   ranges: { start: string; end: string }[];
   paid: number;
@@ -35,7 +35,7 @@ export interface OfficeReport {
   totals: OfficeTotals;
 }
 
-export interface PayslipLine {
+interface PayslipLine {
   hours: number;
   rate: number;
   amount: number;
@@ -54,7 +54,7 @@ export interface MertensPayslip {
 
 const HEBREW_MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
 
-export const PAYSLIP_CODES: Record<string, RateLineKey> = {
+const PAYSLIP_CODES: Record<string, RateLineKey> = {
   "954": "base",
   "1126": "ot125",
   "1116": "ot150",

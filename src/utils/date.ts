@@ -13,3 +13,10 @@ export function formatDate(date: Date) {
 export function minutesBetween(start: Date, end: Date) {
   return (end.getTime() - start.getTime()) / 60000;
 }
+
+/** "YYYY-MM-DD" moved by whole calendar days. */
+export function shiftDate(date: string, days: number) {
+  const next = new Date(`${date}T00:00:00`);
+  next.setDate(next.getDate() + days);
+  return formatDate(next);
+}

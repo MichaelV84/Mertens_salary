@@ -1,14 +1,8 @@
 import { flags, HebrewCalendar } from "@hebcal/core";
 import type { ManualHoliday } from "../types";
-import { formatDate } from "./date";
+import { formatDate, shiftDate } from "./date";
 
 const cache = new Map<number, ManualHoliday[]>();
-
-function addDays(date: string, days: number) {
-  const next = new Date(`${date}T00:00:00`);
-  next.setDate(next.getDate() + days);
-  return formatDate(next);
-}
 
 /**
  * Israeli rest-day holidays (no work allowed) and Independence Day, marked the way the contract pays them:
@@ -37,7 +31,7 @@ export function getAutoHolidays(year: number): ManualHoliday[] {
 
   const result: ManualHoliday[] = [];
   for (const [date, type] of holidayDates) {
-    const eve = addDays(date, -1);
+    const eve = shiftDate(date, -1);
     // The second day of a two-day holiday (Rosh Hashana) has no eve of its own.
     if (!holidayDates.has(eve)) {
       result.push({ date: eve, type: type === "yom_kippur_full" ? "yom_kippur_eve" : "eve" });

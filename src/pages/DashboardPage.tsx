@@ -4,7 +4,6 @@ import { MonthSelector } from "../components/MonthSelector";
 import { SummaryCards } from "../components/SummaryCards";
 import { deleteShift, fetchHolidays, fetchSettings, fetchShifts, removeHoliday, upsertHoliday, upsertShift } from "../services/api";
 import { formatSupabaseError, measureAsync } from "../services/errors";
-import { exportShiftsToExcel, exportShiftsToPdf } from "../services/export";
 import { useAuth } from "../services/auth-context";
 import type { HolidayType, ManualHoliday, ShiftInput, ShiftRecord, UserSettings } from "../types";
 import { withAutoHolidays } from "../utils/autoHolidays";
@@ -225,13 +224,16 @@ export function DashboardPage() {
           type="button"
           className="ghost-button small"
           onClick={() =>
-            exportShiftsToExcel(shiftRows, selectedMonth, {
+            // Loaded on demand: the export libraries are large and rarely needed.
+            void import("../services/export").then(({ exportShiftsToExcel }) =>
+              exportShiftsToExcel(shiftRows, selectedMonth, {
               total: monthTotal,
               hours: monthHours,
               workHours: monthWorkHours,
               leaveHours: monthLeaveHours,
               rateSummary: monthRateSummary,
-            })
+              }),
+            )
           }
         >
           ייצוא לאקסל
@@ -240,13 +242,15 @@ export function DashboardPage() {
           type="button"
           className="ghost-button small"
           onClick={() =>
-            exportShiftsToPdf(shiftRows, selectedMonth, {
+            void import("../services/export").then(({ exportShiftsToPdf }) =>
+              exportShiftsToPdf(shiftRows, selectedMonth, {
               total: monthTotal,
               hours: monthHours,
               workHours: monthWorkHours,
               leaveHours: monthLeaveHours,
               rateSummary: monthRateSummary,
-            })
+              }),
+            )
           }
         >
           ייצוא ל-PDF

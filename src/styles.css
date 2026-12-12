@@ -280,11 +280,6 @@ select {
   justify-content: space-between;
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 
 .card {
   background: var(--surface);

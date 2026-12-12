@@ -9,9 +9,5 @@ export default defineConfig(() => {
   return {
     base,
     plugins: [react()],
-    test: {
-      environment: "jsdom",
-      setupFiles: "./src/test/setup.ts",
-    },
   };
 });

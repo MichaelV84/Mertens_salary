@@ -6,3 +6,5 @@ dist/
 *.tsbuildinfo
 vite-dev.out.log
 vite-dev.err.log
+vite.config.js
+vite.config.d.ts

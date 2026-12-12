@@ -193,7 +193,7 @@ export async function updateUserBlocked(id: string, blocked: boolean) {
   }
 }
 
-export type PayReportSource = "office" | "mertens";
+type PayReportSource = "office" | "mertens";
 
 export async function fetchPayReports(userId: string, month: string) {
   if (!supabase) {
