@@ -11,8 +11,11 @@ function addMinutes(date: Date, minutes: number) {
   return new Date(date.getTime() + minutes * 60000);
 }
 
+// Calendar days, not 24-hour blocks: a daylight-saving day has 23 or 25 hours.
 function addDays(date: Date, days: number) {
-  return addMinutes(date, days * 1440);
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
 }
 
 function startOfDay(date: Date) {

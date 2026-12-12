@@ -58,6 +58,12 @@ export function getMonthContextRange(date: Date) {
   };
 }
 
+function getNextDate(date: string) {
+  const nextDate = new Date(`${date}T00:00:00`);
+  nextDate.setDate(nextDate.getDate() + 1);
+  return formatDate(nextDate);
+}
+
 function getPreviousDate(date: string) {
   const previousDate = new Date(`${date}T00:00:00`);
   previousDate.setDate(previousDate.getDate() - 1);
@@ -78,7 +84,10 @@ export function calculateMonthShifts(
     .sort((left, right) => `${left.shift_date} ${left.start_time}`.localeCompare(`${right.shift_date} ${right.start_time}`))
     .map((shift) => {
       const elapsedHoursOffset = elapsedHoursByDate[shift.shift_date] ?? 0;
-      const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(shift.shift_date, shift.end_time), {
+      // An overnight shift ends on the next calendar date; building it from that date keeps a time that does not
+      // exist on the start date (the skipped daylight-saving hour) from shifting the end by an hour.
+      const endDate = shift.end_time.slice(0, 5) <= shift.start_time.slice(0, 5) ? getNextDate(shift.shift_date) : shift.shift_date;
+      const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(endDate, shift.end_time), {
         baseRate,
         elapsedHoursOffset,
         isPaidSickDay: shift.day_type === "sick" && sickDates.has(getPreviousDate(shift.shift_date)),

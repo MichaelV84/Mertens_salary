@@ -277,4 +277,15 @@ describe("calculateSalary", () => {
 
     expect(result.breakdown[0].base_category).toBe("night");
   });
+  it("splits shifts correctly on the 25-hour day when clocks go back (25/10/2026)", () => {
+    const evening = calculateSalary(combineDateAndTime("2026-10-25", "14:56"), combineDateAndTime("2026-10-25", "23:02"), { baseRate: 60 });
+    const overMidnight = calculateSalary(combineDateAndTime("2026-10-25", "20:00"), combineDateAndTime("2026-10-26", "02:00"), { baseRate: 60 });
+
+    // An 8-hour evening shift is not a night shift and has no overtime.
+    expect(evening.breakdown.every((item) => item.overtime_category === "none")).toBe(true);
+    expect(overMidnight.breakdown.map((item) => [item.base_category, item.hours])).toEqual([
+      ["evening", 4],
+      ["night", 2],
+    ]);
+  });
 });
