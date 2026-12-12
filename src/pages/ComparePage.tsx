@@ -111,6 +111,9 @@ export function ComparePage() {
       })
       .catch((error: unknown) => {
         if (isActive) {
+          // Drop the previous month's reports, or Save would write them into this month.
+          setOffice(null);
+          setMertens(null);
           setMessage(formatSupabaseError(error, "לא ניתן לטעון את נתוני החודש"));
         }
       });
@@ -157,8 +160,10 @@ export function ComparePage() {
         return;
       }
 
+      // Never keep a report of another month: saving it would overwrite this month's stored report.
       if (parsed.month && parsed.month !== selectedMonthLabel) {
-        setMessage(`שימו לב: הקובץ הוא של ${parsed.month}, והחודש שנבחר הוא ${selectedMonthLabel}. בדקו לפני שמירה.`);
+        setMessage(`הקובץ הוא של ${parsed.month}, והחודש שנבחר הוא ${selectedMonthLabel}. עברו לחודש הנכון והעלו שוב.`);
+        return;
       }
 
       if (source === "office") {

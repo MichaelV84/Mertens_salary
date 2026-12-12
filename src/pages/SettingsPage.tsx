@@ -23,19 +23,21 @@ const labels = {
 
 export function SettingsPage() {
   const { user } = useAuth();
+  // Reload on a different user only, not on a session refresh, which used to wipe unsaved edits.
+  const userId = user?.id;
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       return;
     }
 
     let isActive = true;
     setMessage("");
 
-    fetchSettings(user.id)
+    fetchSettings(userId)
       .then((loadedSettings) => {
         if (!isActive) {
           return;
@@ -54,10 +56,15 @@ export function SettingsPage() {
     return () => {
       isActive = false;
     };
-  }, [user]);
+  }, [userId]);
 
   async function handleSave() {
     if (!user) {
+      return;
+    }
+
+    if (!(settings.base_rate > 0) || !(settings.default_sick_hours > 0) || !(settings.default_off_hours > 0)) {
+      setMessage("כל הערכים חייבים להיות גדולים מ-0");
       return;
     }
 
@@ -79,16 +86,18 @@ export function SettingsPage() {
       <section className="card form-grid">
         <h2>{labels.title}</h2>
         <div className="field">
-          <label>{labels.baseRate}</label>
+          <label htmlFor="settings-base-rate">{labels.baseRate}</label>
           <input
+            id="settings-base-rate"
             type="number"
             value={settings.base_rate}
             onChange={(event) => setSettings((current) => ({ ...current, base_rate: Number(event.target.value) }))}
           />
         </div>
         <div className="field">
-          <label>{labels.sickHours}</label>
+          <label htmlFor="settings-sick-hours">{labels.sickHours}</label>
           <input
+            id="settings-sick-hours"
             type="number"
             value={settings.default_sick_hours}
             onChange={(event) =>
@@ -97,8 +106,9 @@ export function SettingsPage() {
           />
         </div>
         <div className="field">
-          <label>{labels.offHours}</label>
+          <label htmlFor="settings-off-hours">{labels.offHours}</label>
           <input
+            id="settings-off-hours"
             type="number"
             value={settings.default_off_hours}
             onChange={(event) =>

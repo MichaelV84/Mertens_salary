@@ -139,8 +139,9 @@ export function LoginPage() {
         </div>
 
         <div className="field">
-          <label>{copy.email}</label>
+          <label htmlFor="login-email">{copy.email}</label>
           <input
+            id="login-email"
             value={typedEmail}
             onChange={(event) => setEmail(event.target.value)}
             type="email"
@@ -156,9 +157,10 @@ export function LoginPage() {
 
         {isPasswordMode ? (
           <div className="field">
-            <label>{mode === "reset" ? copy.newPassword : copy.password}</label>
+            <label htmlFor="login-password">{mode === "reset" ? copy.newPassword : copy.password}</label>
             <div className="password-field">
               <input
+                id="login-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 type={showPassword ? "text" : "password"}

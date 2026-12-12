@@ -183,6 +183,22 @@ export function MonthDayList({
   const [holidayErrors, setHolidayErrors] = useState<Record<string, string>>({});
   // A shift over 12 hours is usually a typo: the first save only warns, a second save with the same times confirms.
   const [confirmedLongShift, setConfirmedLongShift] = useState<string | null>(null);
+  // Deleting takes two taps: the first arms the button, the second deletes.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  async function handleDelete(date: string, id: string) {
+    if (confirmDeleteId !== id) {
+      setConfirmDeleteId(id);
+      return;
+    }
+
+    setConfirmDeleteId(null);
+    try {
+      await onDelete(id);
+    } catch (deleteError) {
+      setErrors((current) => ({ ...current, [date]: getErrorMessage(deleteError, labels.saveError) }));
+    }
+  }
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const today = getTodayKey();
     return dates.includes(today) ? today : dates[0];
@@ -436,8 +452,8 @@ export function MonthDayList({
                 <button type="button" className={`ghost-button small${isEditing ? " active-button" : ""}`} onClick={() => onEdit(shift)}>
                   {isEditing ? labels.editing : labels.edit}
                 </button>
-                <button type="button" className="ghost-button small danger" onClick={() => void onDelete(shift.id)}>
-                  {labels.delete}
+                <button type="button" className="ghost-button small danger" onClick={() => void handleDelete(date, shift.id)}>
+                  {confirmDeleteId === shift.id ? "למחוק? לחצו שוב" : labels.delete}
                 </button>
               </div>
             </div>
