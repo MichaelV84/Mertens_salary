@@ -69,32 +69,27 @@ function getSickDayNumber(date: string, sickDates: Set<string>) {
   return number;
 }
 
-/** Salary of every shift of the month; `contextShifts` may include days outside the month. */
+/** Salary of every shift of the month. Overtime is counted per shift, not per date (the user's contract reading); `contextShifts` may include days outside the month. */
 export function calculateMonthShifts(
   monthShifts: ShiftRecord[],
   contextShifts: ShiftRecord[],
   baseRate: number,
   manualHolidays: ManualHoliday[],
 ): ShiftSalaryRow[] {
-  const elapsedHoursByDate: Record<string, number> = {};
   const sickDates = new Set(contextShifts.filter((shift) => shift.day_type === "sick").map((shift) => shift.shift_date));
 
   return [...monthShifts]
     .sort((left, right) => `${left.shift_date} ${left.start_time}`.localeCompare(`${right.shift_date} ${right.start_time}`))
     .map((shift) => {
-      const elapsedHoursOffset = elapsedHoursByDate[shift.shift_date] ?? 0;
       // An overnight shift ends on the next calendar date; building it from that date keeps a time that does not
       // exist on the start date (the skipped daylight-saving hour) from shifting the end by an hour.
       const endDate = shift.end_time.slice(0, 5) <= shift.start_time.slice(0, 5) ? shiftDate(shift.shift_date, 1) : shift.shift_date;
       const salary = calculateSalary(combineDateAndTime(shift.shift_date, shift.start_time), combineDateAndTime(endDate, shift.end_time), {
         baseRate,
-        elapsedHoursOffset,
         sickDayNumber: shift.day_type === "sick" ? getSickDayNumber(shift.shift_date, sickDates) : undefined,
         manualHolidays,
         dayType: shift.day_type,
       });
-
-      elapsedHoursByDate[shift.shift_date] = elapsedHoursOffset + salary.breakdown.reduce((sum, item) => sum + item.hours, 0);
 
       return { shift, salary };
     });

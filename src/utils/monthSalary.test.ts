@@ -22,3 +22,13 @@ describe("sick streak", () => {
     expect(rows.map((row) => row.salary.total)).toEqual([270, 540, 0]);
   });
 });
+
+describe("overtime per shift", () => {
+  it("does not carry hours of an earlier shift on the same date into the next one", () => {
+    const work = (id: string, start: string, end: string): ShiftRecord => ({ id, shift_date: "2026-01-12", start_time: start, end_time: end, day_type: "work" });
+    const rows = calculateMonthShifts([work("a", "06:00:00", "10:00:00"), work("b", "22:00:00", "06:00:00")], [], 60, []);
+
+    // The night shift has 7 regular hours of its own before overtime, as if it were alone.
+    expect(rows[1].salary.breakdown.filter((item) => item.overtime_category === "none").reduce((sum, item) => sum + item.hours, 0)).toBe(7);
+  });
+});
