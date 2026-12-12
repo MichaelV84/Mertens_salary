@@ -181,6 +181,8 @@ export function MonthDayList({
   const [forms, setForms] = useState<Record<string, ShiftInput>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [holidayErrors, setHolidayErrors] = useState<Record<string, string>>({});
+  // A shift over 12 hours is usually a typo: the first save only warns, a second save with the same times confirms.
+  const [confirmedLongShift, setConfirmedLongShift] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const today = getTodayKey();
     return dates.includes(today) ? today : dates[0];
@@ -269,6 +271,19 @@ export function MonthDayList({
       !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(form.end_time)
     ) {
       setErrors((current) => ({ ...current, [date]: labels.invalidTime }));
+      return;
+    }
+
+    const [startHour, startMinute] = form.start_time.split(":").map(Number);
+    const [endHour, endMinute] = form.end_time.split(":").map(Number);
+    const shiftMinutes = (((endHour * 60 + endMinute - (startHour * 60 + startMinute)) % 1440) + 1440) % 1440 || 1440;
+    const longShiftKey = `${date} ${form.start_time} ${form.end_time}`;
+    if (form.day_type === "work" && shiftMinutes > 12 * 60 && confirmedLongShift !== longShiftKey) {
+      setConfirmedLongShift(longShiftKey);
+      setErrors((current) => ({
+        ...current,
+        [date]: `משמרת של ${(shiftMinutes / 60).toFixed(2)} שעות, יותר מ-12. אם זה נכון, לחצו שוב לשמירה.`,
+      }));
       return;
     }
 
